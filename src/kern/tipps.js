@@ -396,7 +396,7 @@ export function tipps(fall, heute = new Date()) {
     if (!n(x.brutto)) return;
     const mehr = wkVon(i).imVergleich - wkVon(i).pausch;
     if (mehr <= 600 || wkVon(i).pausch < p.arbeitnehmerPauschbetrag) return;
-    const v = -wert((f) => { Object.assign(f.personen[i], { wegTage: 0, oepnvKosten: 0, homeofficeTage: 0, arbeitsmittel: 0, fortbildung: 0, bewerbung: 0, bewerbungenOnline: 0, bewerbungenPost: 0, telefonMonat: 0, konto: 0, reise8h: 0, reise24h: 0, reiseKm: 0, reiseKosten: 0, dhMiete: 0, dhFahrten: 0, umzug: false, umzugKosten: 0, sonstigeWk: 0 }); });
+    const v = -wert((f) => { Object.assign(f.personen[i], { wegTage: 0, oepnvKosten: 0, homeofficeTage: 0, arbeitsmittel: 0, fortbildung: 0, bewerbung: 0, bewerbungenOnline: 0, bewerbungenPost: 0, bewerbungKm: 0, telefonMonat: 0, konto: 0, reise8h: 0, reise24h: 0, reiseKm: 0, reiseKosten: 0, dhMiete: 0, dhFahrten: 0, umzug: false, umzugKosten: 0, sonstigeWk: 0 }); });
     if (v >= 100) tipp(`freibetrag-${i}`, 'plan', 'arbeit', `${vor(i)}Rund ${euro(v / 12)} mehr Netto im Monat`,
       `Bleiben deine Ausgaben ähnlich, trag ${euro(mehr)} als Freibetrag beim Finanzamt ein (Antrag auf Lohnsteuer-Ermäßigung). Dann wartest du nicht auf die Erstattung. Danach bist du zur Abgabe verpflichtet.`);
   });

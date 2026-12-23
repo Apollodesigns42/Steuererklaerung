@@ -80,7 +80,7 @@ test('Alte Einordnung von Vine wird beim Laden zu Gewerbe', () => {
   assert.equal(vervollstaendige({ jahr: 2026, betriebe: [{ art: 'vineSo', vineWert: 5 }] }).betriebe[0].art, 'vine');
 });
 test('Bewerbungen zählen nach Anzahl', () => {
-  const x = lohn({ bewerbungenOnline: 10, bewerbungenPost: 2, bewerbung: 30 });
-  assert.equal(werbungskosten(x.personen[0], PARAMETER[2026]).posten.find((e) => e.id === 'bewerbung').betrag, 72);
-  assert.equal(elsterListe(x, rechne(x)).flatMap((b) => b.zeilen).find((z) => z.name === 'Bewerbungskosten').wert, 72);
+  const x = lohn({ bewerbungenOnline: 10, bewerbungenPost: 2, bewerbungKm: 100, bewerbung: 30 });
+  assert.equal(werbungskosten(x.personen[0], PARAMETER[2026]).posten.find((e) => e.id === 'bewerbung').betrag, 102);
+  assert.equal(elsterListe(x, rechne(x)).flatMap((b) => b.zeilen).find((z) => z.name === 'Bewerbungskosten').wert, 102);
 });

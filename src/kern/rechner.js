@@ -71,7 +71,8 @@ export const entfernungspauschale = (km, fahrten, p) => {
   return (Math.min(k, 20) * p.kmBis20 + pos(k - 20) * p.kmAb21) * n(fahrten);
 };
 
-export const bewerbungskosten = (x, p) => n(x.bewerbungenOnline) * p.bewerbungOnline + n(x.bewerbungenPost) * p.bewerbungPost + n(x.bewerbung);
+export const bewerbungskosten = (x, p) => n(x.bewerbungenOnline) * p.bewerbungOnline + n(x.bewerbungenPost) * p.bewerbungPost
+  + n(x.bewerbungKm) * p.dienstreiseKm + n(x.bewerbung);
 
 export function werbungskosten(x, p, haushaltPersonen = 1) {
   const posten = [];
