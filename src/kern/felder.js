@@ -214,7 +214,7 @@ export const neuesKind = () => leer('kind');
 export const neuerBetrieb = () => ({ ...leer('betrieb'), hebesatz: 400, vineAnteil: 100, anlagen: [] });
 export const neuesQuartal = (nr) => ({ ...leer('quartal'), nr });
 const QUARTALE = [1, 2, 3, 4];
-export const neuerFall = (jahr) => ({ ...leer('fall'), quartale: QUARTALE.map(neuesQuartal), pvEinheiten: 1, betriebe: [], unterhaltMonate: 12, jahr, personen: [neuePerson(), neuePerson()], kinder: [], erledigt: {}, ausgeblendet: {} });
+export const neuerFall = (jahr) => ({ ...leer('fall'), quartale: QUARTALE.map(neuesQuartal), pvEinheiten: 1, betriebe: [], unterhaltMonate: 12, jahr, personen: [neuePerson(), neuePerson()], kinder: [], erledigt: {}, ausgeblendet: {}, belege: [], vinePosten: {}, dateien: {} });
 
 /** Ergänzt fehlende Felder, damit ältere Dateien nach Updates weiter funktionieren. */
 export const vervollstaendige = (f) => ({

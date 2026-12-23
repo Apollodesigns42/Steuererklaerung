@@ -3,6 +3,7 @@ import { readFile, writeFile, rename } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { liste, lies, ablegen } from './ordner.js';
 import { verschluessle, entschluessle } from './src/sicherung.js';
 
 const wurzel = path.dirname(fileURLToPath(import.meta.url));
@@ -79,20 +80,46 @@ ipcMain.handle('laden', async () => {
 });
 
 const filter = [{ name: 'Steuerlotse-Sicherung', extensions: ['steuer'] }];
-ipcMain.handle('sichern', async (_e, daten, passwort) => {
-  const { canceled, filePath } = await dialog.showSaveDialog(fenster, { defaultPath: 'Steuerlotse.steuer', filters: filter });
+// ---------- Arbeitsordner ----------
+const ordnerDatei = () => path.join(app.getPath('userData'), 'arbeitsordner.json');
+const arbeitsordner = async () => { try { return JSON.parse(await readFile(ordnerDatei(), 'utf8')).pfad || null; } catch { return null; } };
+const mitOrdner = async (tun) => {
+  const o = await arbeitsordner();
+  if (!o) throw new Error('Es ist kein Arbeitsordner ausgewählt.');
+  try { return await tun(o); } catch (e) {
+    if (!existsSync(o)) throw new Error(`Der Arbeitsordner ist nicht erreichbar: ${o}`);
+    throw e;
+  }
+};
+ipcMain.handle('ordnerWaehlen', async () => {
+  const { canceled, filePaths } = await dialog.showOpenDialog(fenster, { title: 'Arbeitsordner auswählen', buttonLabel: 'Auswählen', properties: ['openDirectory', 'createDirectory'] });
   if (canceled) return false;
-  await writeFile(filePath, await verschluessle(JSON.stringify(daten), passwort));
+  await writeFile(ordnerDatei(), JSON.stringify({ pfad: filePaths[0] }));
   return true;
 });
+ipcMain.handle('ordnerListe', async () => {
+  const pfad = await arbeitsordner();
+  if (!pfad) return null;
+  try { return { pfad, ...(await liste(pfad)) }; } catch { return { pfad, dateien: [], fehler: 'Der Ordner ist gerade nicht erreichbar. Ist das Laufwerk angeschlossen?' }; }
+});
+ipcMain.handle('ordnerLesen', (_e, rel) => mitOrdner((o) => lies(o, rel)));
+ipcMain.handle('ordnerOeffnen', () => mitOrdner(async (o) => { const f = await shell.openPath(o); if (f) throw new Error(f); }));
+
+/** Legt eine Datei im Arbeitsordner ab oder fragt nach dem Speicherort. Ergebnis: Pfad oder false. */
+async function speichereDatei(name, endung, art, inhalt) {
+  if (await arbeitsordner()) { const daten = await inhalt(); return mitOrdner((o) => ablegen(o, name, endung, daten)); }
+  const { canceled, filePath } = await dialog.showSaveDialog(fenster, { defaultPath: `${name}.${endung}`, filters: [{ name: art, extensions: [endung] }] });
+  if (canceled) return false;
+  await writeFile(filePath, await inhalt());
+  return filePath;
+}
+const NAMEN = { ergebnis: 'Ergebnis', elster: 'ELSTER-Liste' };
+const jahrText = (j) => (/^20\d\d$/.test(String(j)) ? ` ${j}` : '');
+ipcMain.handle('sichern', (_e, daten, passwort) => speichereDatei('Steuerlotse-Sicherung', 'steuer', filter[0].name, () => verschluessle(JSON.stringify(daten), passwort)));
+ipcMain.handle('pdf', (_e, art, jahr) => speichereDatei(`${NAMEN[art] || 'Steuerlotse'}${jahrText(jahr)}`, 'pdf', 'PDF', () => fenster.webContents.printToPDF({ pageSize: 'A4', printBackground: true })));
+ipcMain.handle('belegliste', (_e, text, jahr) => speichereDatei(`Belegliste${jahrText(jahr)}`, 'csv', 'CSV', async () => String(text)));
 ipcMain.handle('wiederherstellen', async (_e, passwort) => {
   const { canceled, filePaths } = await dialog.showOpenDialog(fenster, { filters: filter, properties: ['openFile'] });
   if (canceled) return null;
   return JSON.parse(await entschluessle(await readFile(filePaths[0]), passwort));
-});
-ipcMain.handle('pdf', async () => {
-  const { canceled, filePath } = await dialog.showSaveDialog(fenster, { defaultPath: 'Steuerlotse.pdf', filters: [{ name: 'PDF', extensions: ['pdf'] }] });
-  if (canceled) return false;
-  await writeFile(filePath, await fenster.webContents.printToPDF({ pageSize: 'A4', printBackground: true }));
-  return true;
 });

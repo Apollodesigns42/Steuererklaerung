@@ -6,7 +6,9 @@ import { wechsel } from '../kern/betrieb.js';
 import { SEITEN, ANLAGE, neuerFall, neuesKind, neuerBetrieb, neueAnlage, uebernimm, vervollstaendige } from '../kern/felder.js';
 import { umsatzsteuer, abgabe } from '../kern/umsatzsteuer.js';
 import { liesProtokoll, uebernimmEintraege, bisher } from '../kern/einlesen.js';
-import { liesPdf } from './pdfleser.js';
+import { liesPdf, liesFoto } from './pdfleser.js';
+import { liesXlsx } from '../kern/xlsx.js';
+import { liesVine, vineQuartale, uebernimmVine, liesVoranmeldung, uebernimmVoranmeldung, liesRechnung, ziele, passendesZiel, bucheBeleg, entferneBeleg, zielEntfernt, belegListe } from '../kern/belege.js';
 import { zahl, zeige } from './format.js';
 
 const $ = (id) => document.getElementById(id);
@@ -23,7 +25,7 @@ function el(tag, attr = {}, ...kinder) {
 }
 const knopf = (text, onclick, klasse = '') => el('button', { type: 'button', className: `knopf ${klasse}`, onclick }, text);
 
-const ENDE = [{ id: 'tipps', titel: 'Alle Tipps' }, { id: 'ergebnis', titel: 'Ergebnis' }, { id: 'elster', titel: 'An ELSTER übertragen' }, { id: 'daten', titel: 'Datensicherung und Import' }];
+const ENDE = [{ id: 'belege', titel: 'Belege und Arbeitsordner' }, { id: 'tipps', titel: 'Alle Tipps' }, { id: 'ergebnis', titel: 'Ergebnis' }, { id: 'elster', titel: 'An ELSTER übertragen' }, { id: 'daten', titel: 'Datensicherung und Import' }];
 let daten = { jahr: 2026, faelle: { 2026: neuerFall(2026) } };
 let seite = 'person', laufend, geladen = false;
 const fall = () => daten.faelle[daten.jahr];
@@ -129,7 +131,7 @@ function formular(s) {
     });
     else if (g.fuer === 'betrieb') {
       f.betriebe.forEach((x, i) => {
-        const weg = knopf('Eintrag entfernen', () => { f.betriebe.splice(i, 1); f.ausgeblendet = {}; speichere(); zeichne(); }, 'zwei');
+        const weg = knopf('Eintrag entfernen', () => { f.betriebe.splice(i, 1); zielEntfernt(f, 'betrieb', i); f.ausgeblendet = {}; speichere(); zeichne(); }, 'zwei');
         const anlagen = x.art === 'vineSo' ? el('div', { className: 'reihe' }, weg) : el('div', {}, el('h3', {}, 'Anschaffungen'), el('p', { className: 'leise' }, 'Geräte, Möbel und Computer, auch aus Vorjahren. Bis 800 € netto zählen sie sofort voll.'),
           x.anlagen.map((a, j) => el('fieldset', {}, el('legend', {}, a.name || `Anschaffung ${j + 1}`), ANLAGE.filter((d) => !d.wenn || d.wenn(a, f)).map((d) => feld(a, d, zeichne)),
             knopf('Anschaffung entfernen', () => { x.anlagen.splice(j, 1); speichere(); zeichne(); }, 'zwei klein'))),
@@ -141,7 +143,7 @@ function formular(s) {
       teile.push(el('div', { className: 'reihe' }, knopf('Tätigkeit hinzufügen', neu('frei', '')), knopf('Amazon Vine hinzufügen', neu('vine', 'Amazon Vine'), 'zwei')));
     } else {
       f.kinder.forEach((k, i) => teile.push(block(k.name || `Kind ${i + 1}`, false, k, g.felder,
-        knopf('Kind entfernen', () => { f.kinder.splice(i, 1); f.ausgeblendet = {}; speichere(); zeichne(); }, 'zwei klein'))));
+        knopf('Kind entfernen', () => { f.kinder.splice(i, 1); zielEntfernt(f, 'kind', i); f.ausgeblendet = {}; speichere(); zeichne(); }, 'zwei klein'))));
       if (!f.kinder.length) teile.push(el('p', {}, 'Noch kein Kind eingetragen.'));
       teile.push(knopf('Kind hinzufügen', () => { f.kinder.push(neuesKind()); speichere(); zeichne(); }));
     }
@@ -236,7 +238,7 @@ function seiteErgebnis() {
         [b.mitFreibetrag ? 'Einkommensteuer (mit Kinderfreibetrag, zuzüglich Kindergeld)' : 'Einkommensteuer', b.est], zeile('Solidaritätszuschlag', b.soli), zeile('Kirchensteuer', b.kirchensteuer), zeile('Steuer auf Kapitalerträge', b.kapitalSteuer),
         ['Bereits gezahlt', -b.gezahlt], [b.erstattung >= 0 ? 'Erstattung' : 'Nachzahlung', Math.abs(b.erstattung), true]]))),
     r.bescheide.some((b) => b.gewerbesteuer) ? el('p', {}, `Zusätzlich fallen ${euro(r.bescheide.reduce((s, b) => s + b.gewerbesteuer, 0))} Gewerbesteuer an, zahlbar an die Gemeinde.`) : null,
-    window.lotse ? knopf('Als PDF speichern', async () => { try { await window.lotse.pdf(); } catch (e) { melde('PDF nicht gespeichert', e.message); } }, 'zwei') : null];
+    window.lotse ? knopf('Als PDF speichern', () => exportiere(() => window.lotse.pdf('ergebnis', f.jahr)), 'zwei') : null];
 }
 
 function seiteElster() {
@@ -246,7 +248,7 @@ function seiteElster() {
     el('p', {}, 'Öffne Mein ELSTER, starte die Einkommensteuererklärung und übernimm die Bescheinigungen des Finanzamts. Felder mit „Datenabruf“ sind dann meist schon ausgefüllt und müssen nur verglichen werden. Den Rest kopierst du von hier und hakst ihn ab.'),
     el('p', { className: 'leise' }, 'Steuerlotse sendet nichts selbst. Abgegeben ist deine Erklärung erst, wenn du sie in Mein ELSTER abschickst.'),
     el('div', { className: 'reihe' }, knopf('Mein ELSTER öffnen', () => window.open('https://www.elster.de/eportal/start')),
-      window.lotse ? knopf('Liste als PDF', async () => { try { await window.lotse.pdf(); } catch (e) { melde('PDF nicht gespeichert', e.message); } }, 'zwei') : null),
+      window.lotse ? knopf('Liste als PDF', () => exportiere(() => window.lotse.pdf('elster', f.jahr)), 'zwei') : null),
     ...(blaetter.length ? [] : [el('p', {}, 'Es gibt noch nichts zu übertragen.')]),
     ...blaetter.map((b) => el('section', { className: 'gruppe elster' }, el('h2', {}, b.titel), b.hinweis ? el('p', { className: 'leise' }, b.hinweis) : null,
       el('table', {}, el('tbody', {}, b.zeilen.map((z) => {
@@ -261,13 +263,13 @@ function seiteElster() {
 
 // ---------- PDF einlesen ----------
 let einlesung; // { status } oder { ergebnis, aus: Set abgewählter Einträge }
-async function einlesen(datei) {
+async function einlesen(datei, quelle) {
   const status = (t) => { einlesung = { status: t }; if (seite === 'daten') zeichne(); };
   status('Das PDF wird gelesen …');
   try {
     const ergebnis = liesProtokoll(await liesPdf(datei, (i, n) => status(`Seite ${i} von ${n} gelesen …`)));
     if (!JAHRE.includes(ergebnis.jahr)) throw new Error(ergebnis.jahr ? `Das Steuerjahr ${ergebnis.jahr} kennt dieses Programm nicht.` : 'Das Steuerjahr ließ sich nicht erkennen.');
-    einlesung = { ergebnis, aus: new Set() };
+    einlesung = { ergebnis, aus: new Set(), quelle };
   } catch (e) { einlesung = null; melde('PDF nicht eingelesen', e.message); }
   if (seite === 'daten') zeichne();
 }
@@ -300,8 +302,110 @@ function einleseBereich() {
       el('table', {}, el('tbody', {}, r.rest.map((x) => el('tr', {}, el('th', { scope: 'row' }, `${x.wo}: ${x.label}`), el('td', {}, x.wert)))))) : null,
     el('div', { className: 'reihe' }, knopf(`In ${r.jahr} übernehmen`, () => {
       daten.faelle[r.jahr] = uebernimmEintraege(alt, r.eintraege.filter((e) => !aus.has(e)), r.eintraege);
+      if (einlesung.quelle) daten.faelle[r.jahr].dateien[kennung(einlesung.quelle)] = 'Steuererklärung';
       daten.jahr = r.jahr; einlesung = null; speichere(); gehe('ergebnis');
     }), knopf('Verwerfen', () => { einlesung = null; zeichne(); }, 'zwei')));
+}
+
+// ---------- Belege und Arbeitsordner ----------
+const klar = (e) => e.message.replace(/^.*?Error: /, '');
+async function exportiere(tun) {
+  try { const ort = await tun(); if (ort) melde('Gespeichert', ort); } catch (e) { melde('Nicht gespeichert', klar(e)); }
+}
+let ordner; // { pfad, dateien, fehler } laut Hauptprozess, null = keiner gewählt
+let beleg; // { datei, status } oder { datei, art, … } zur Prüfung
+async function ladeOrdner() {
+  if (!window.lotse) return;
+  try { ordner = await window.lotse.ordnerListe(); } catch (e) { ordner = { pfad: '', dateien: [], fehler: klar(e) }; }
+  if (seite === 'belege') zeichne();
+}
+const kennung = (d) => `${d.pfad}|${d.groesse}`;
+/** In welchem Jahr und als was wurde die Datei übernommen? */
+const stand = (d) => { for (const [j, f] of Object.entries(daten.faelle)) if (f.dateien[kennung(d)]) return `${f.dateien[kennung(d)]} (${j})`; return ''; };
+
+async function pruefeDatei(d) {
+  const lauf = { datei: d, status: 'Die Datei wird gelesen …' }, zeigen = (x) => { if (beleg !== lauf) return false; Object.assign(lauf, x); if (seite === 'belege') zeichne(); return true; };
+  beleg = lauf; zeichne(); $('inhalt').scrollTop = 0;
+  try {
+    const bytes = await window.lotse.ordnerLesen(d.pfad), hash = [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))].map((x) => x.toString(16).padStart(2, '0')).join('');
+    if (/\.xlsx$/i.test(d.pfad)) {
+      const v = liesVine(await liesXlsx(bytes));
+      if (!v) throw new Error('Das ist keine Vine-Tabelle von Amazon. Andere Excel-Dateien kann das Programm nicht auswerten.');
+      if (!JAHRE.includes(v.jahr)) throw new Error(`Die Tabelle gehört zum Jahr ${v.jahr}. Das Programm kennt nur ${JAHRE.join(' und ')}.`);
+      const alt = daten.faelle[v.jahr]?.betriebe.find((b) => b.art === 'vine' || b.art === 'vineSo')?.vineAnteil;
+      zeigen({ status: '', art: 'vine', vine: v, anteil: v.anteil ?? alt ?? 100 });
+      return;
+    }
+    const blob = new Blob([bytes]), pdf = /\.pdf$/i.test(d.pfad);
+    const zeilen = (pdf ? await liesPdf(blob, (i, n) => zeigen({ status: `Seite ${i} von ${n} gelesen …` }), true) : await liesFoto(blob)).map((z) => `${z.links} ${z.rechts}`.trim()).filter(Boolean);
+    if (pdf && zeilen.some((z) => /Hauptvordruck ESt/.test(z))) { if (beleg === lauf) { beleg = null; gehe('daten'); einlesen(blob, d); } return; }
+    const ust = liesVoranmeldung(zeilen);
+    if (ust?.fehler) throw new Error(ust.fehler);
+    if (ust && !JAHRE.includes(ust.jahr)) throw new Error(`Die Voranmeldung gehört zum Jahr ${ust.jahr}. Das Programm kennt nur ${JAHRE.join(' und ')}.`);
+    if (ust) { zeigen({ status: '', art: 'ust', ust }); return; }
+    const f = fall(), r = liesRechnung(zeilen, String(f.jahr)), z = passendesZiel(f, r.rubrik);
+    const nurArbeit = ['handwerker', 'dienstleistungen'].includes(r.rubrik);
+    zeigen({ status: '', art: 'rechnung', arbeit: r.arbeit, w: { hash, datei: d.pfad, absender: r.absender, datum: r.datum, betrag: nurArbeit && r.arbeit ? r.arbeit : r.betrag, ust: r.ust, ziel: z } });
+  } catch (e) { if (beleg === lauf) { beleg = null; if (seite === 'belege') zeichne(); melde('Datei nicht eingelesen', klar(e)); } }
+}
+
+function belegPruefen() {
+  const b = beleg, f = fall(), weg = knopf('Abbrechen', () => { beleg = null; zeichne(); }, 'zwei');
+  const fertig = (x, text) => { x.dateien[kennung(b.datei)] = text; daten.jahr = x.jahr; beleg = null; speichere(); zeichne(); };
+  const von = (j) => (daten.faelle[j] ||= neuerFall(j));
+  const kopf = [el('h2', {}, b.datei.pfad)];
+  if (b.status) return el('section', { className: 'gruppe', id: 'beleg' }, kopf, el('p', { role: 'status' }, b.status), el('div', { className: 'reihe' }, weg));
+  if (b.art === 'vine') {
+    const j = b.vine.jahr, posten = { ...daten.faelle[j]?.vinePosten, ...b.vine.posten }, q = vineQuartale(posten, j), n = Object.keys(b.vine.posten).length;
+    return el('section', { className: 'gruppe', id: 'beleg' }, kopf, el('p', {}, `Vine-Tabelle ${j} mit ${n} Einträgen. Schon eingelesene Bestellungen zählen nicht doppelt. Der Tag des Versands bestimmt das Quartal.`),
+      b.vine.unklar ? el('p', { className: 'hinweis' }, `${b.vine.unklar} Zeilen waren nicht lesbar und fehlen in der Summe.`) : null,
+      el('table', {}, el('tbody', {}, q.map((x, i) => betragZeile(`${i + 1}. Quartal, Amazon-Wert`, x)), betragZeile(`Zusammen ${j}`, q.reduce((s, x) => s + x, 0), true))),
+      feld(b, { k: 'anteil', label: 'Davon steuerlich angesetzt (%)', typ: 'zahl', hilfe: b.vine.anteil ? 'Aus der Formel in deiner Tabelle.' : '100, wenn du keinen Abschlag machst.' }, zeichne),
+      el('p', { className: 'leise' }, `Ersetzt für ${j} die Vine-Werte in den Quartalen und bei „Selbstständigkeit und Vine“.`),
+      el('div', { className: 'reihe' }, knopf('Übernehmen', () => { if (!(b.anteil > 0 && b.anteil <= 100)) { melde('Prozentsatz prüfen', 'Trage einen Wert zwischen 1 und 100 ein.'); return; } fertig(uebernimmVine(von(j), b.vine, b.anteil), 'Vine-Tabelle'); }), weg));
+  }
+  if (b.art === 'ust') {
+    const u = b.ust;
+    return el('section', { className: 'gruppe', id: 'beleg' }, kopf, el('p', {}, `Umsatzsteuer-Voranmeldung ${u.quartal}. Quartal ${u.jahr}`),
+      el('table', {}, el('tbody', {}, betragZeile('Kennzahl 81: Umsätze zu 19 %', u.umsatz), betragZeile('Kennzahl 66: Vorsteuer', u.vorsteuer), betragZeile('Kennzahl 83: Vorauszahlung', u.zahllast, true))),
+      el('div', { className: 'reihe' }, knopf('Als abgegeben übernehmen', () => fertig(uebernimmVoranmeldung(von(u.jahr), u), `Voranmeldung ${u.quartal}. Quartal`)), weg));
+  }
+  const w = b.w, liste = [['', 'Bitte wählen'], ...ziele(f).map((z) => [z.id, z.titel]), ['ablage', 'Nur ablegen, nichts eintragen']];
+  const nurArbeit = /^fall\|0\|(handwerker|dienstleistungen)$/.test(w.ziel), betrieb = w.ziel.startsWith('betrieb') && f.ustStatus === 'regel';
+  return el('section', { className: 'gruppe', id: 'beleg' }, kopf, el('p', {}, 'Prüfe die erkannten Angaben mit deinem Beleg. Die Erkennung kann danebenliegen.'),
+    feld(w, { k: 'ziel', label: 'Eintragen bei', typ: 'wahl', optionen: liste }, zeichne),
+    feld(w, { k: 'absender', label: 'Absender', typ: 'text' }, zeichne), feld(w, { k: 'datum', label: 'Bezahlt am', typ: 'datum', hilfe: 'Vorgeschlagen ist das Rechnungsdatum. Entscheidend ist, wann du bezahlt hast.' }, zeichne),
+    feld(w, { k: 'betrag', label: nurArbeit ? 'Arbeits- und Fahrtkosten, brutto' : 'Betrag, brutto', typ: 'euro', hilfe: nurArbeit ? (b.arbeit ? 'Auf der Rechnung ausgewiesener Arbeitsanteil. Material zählt nicht.' : 'Auf der Rechnung war kein Arbeitsanteil erkennbar. Trage ihn ohne Material ein.') : w.ziel.startsWith('person') ? 'Nur der berufliche Anteil. Einzelstücke über 800 € netto werden meist über mehrere Jahre verteilt.' : '' }, zeichne),
+    betrieb ? feld(w, { k: 'ust', label: 'Darin enthaltene Umsatzsteuer', typ: 'euro', hilfe: 'Wird als Vorsteuer eingetragen, der Rest als Ausgabe. Für die Voranmeldung trägst du sie selbst beim Quartal ein.' }, zeichne) : null,
+    el('div', { className: 'reihe' }, knopf(`In ${f.jahr} übernehmen`, () => {
+      const fehler = !w.ziel ? 'Wähle aus, wo der Beleg eingetragen werden soll.' : !w.datum ? 'Trage ein, wann du bezahlt hast.' : !w.datum.startsWith(f.jahr) && w.ziel !== 'ablage' ? `Der Beleg wurde nicht ${f.jahr} bezahlt. Es zählt das Jahr der Zahlung. Wähle oben das passende Steuerjahr oder ändere das Datum.`
+        : w.ziel !== 'ablage' && !(w.betrag > 0) ? 'Trage einen Betrag ein.' : w.ust > w.betrag ? 'Die Umsatzsteuer ist höher als der Betrag.' : '';
+      if (fehler) { melde('Noch nicht vollständig', fehler); return; }
+      const { ziel, ...rest } = w;
+      try { bucheBeleg(f, { ...rest, kennung: kennung(b.datei) }, ziel); } catch (e) { melde('Nicht übernommen', e.message); return; }
+      fertig(f, f.belege.at(-1).titel);
+    }), weg));
+}
+
+function seiteBelege() {
+  const f = fall(), teile = [el('h1', {}, 'Belege und Arbeitsordner')];
+  if (!window.lotse) return [...teile, el('p', {}, 'Den Arbeitsordner gibt es nur im installierten Programm.')];
+  const waehle = async () => { try { if (await window.lotse.ordnerWaehlen()) { beleg = null; await ladeOrdner(); } } catch (e) { melde('Ordner nicht gespeichert', klar(e)); } };
+  if (!ordner) return [...teile, el('p', {}, 'Wähle einen Ordner, in dem du Rechnungen und Nachweise sammelst. Das Programm liest dort Vine-Tabellen, ELSTER-Protokolle, PDF-Rechnungen und Fotos. Exporte landen im Unterordner „Export“.'),
+    el('p', { className: 'leise' }, 'Deine Dateien werden nur gelesen, nie verändert oder gelöscht. Alles bleibt auf diesem PC.'), knopf('Ordner auswählen', waehle)];
+  if (beleg) return [...teile, belegPruefen()];
+  const neu = ordner.dateien.filter((d) => !stand(d)), alt = ordner.dateien.filter(stand);
+  const zeile = (d) => el('tr', {}, el('th', { scope: 'row' }, d.pfad, stand(d) ? el('small', { className: 'leise' }, ` ${stand(d)}`) : null), el('td', {}, knopf(stand(d) ? 'Erneut prüfen' : 'Prüfen', () => pruefeDatei(d), 'zwei klein')));
+  return [...teile, el('p', {}, ordner.pfad),
+    el('div', { className: 'reihe' }, knopf('Ordner öffnen', () => window.lotse.ordnerOeffnen().catch((e) => melde('Ordner nicht geöffnet', klar(e))), 'zwei'), knopf('Neu einlesen', ladeOrdner, 'zwei'), knopf('Anderen Ordner auswählen', waehle, 'zwei')),
+    ordner.fehler ? el('p', { className: 'hinweis' }, ordner.fehler) : null, ordner.mehr ? el('p', { className: 'hinweis' }, 'Der Ordner enthält sehr viele Dateien. Angezeigt werden die ersten 1.000.') : null,
+    ordner.fehler ? null : el('section', { className: 'gruppe', id: 'neu' }, el('h2', {}, `Neue Dateien (${neu.length})`), neu.length ? el('table', {}, el('tbody', {}, neu.map(zeile))) : el('p', { className: 'leise' }, 'Nichts Neues. Unterstützt werden PDF, Excel (Vine-Tabelle), JPG und PNG.')),
+    alt.length ? el('details', { className: 'gruppe' }, el('summary', {}, `Schon übernommen (${alt.length})`), el('table', {}, el('tbody', {}, alt.map(zeile)))) : null,
+    f.belege.length ? el('section', { className: 'gruppe', id: 'belegliste' }, el('h2', {}, `Belege ${f.jahr}`), el('table', {}, el('tbody', {}, f.belege.map((x) => el('tr', {},
+      el('th', { scope: 'row' }, x.absender || x.datei, el('small', { className: 'leise' }, ` ${x.datum.split('-').reverse().join('.')} · ${x.titel}`)), el('td', {}, euro(x.betrag, 2)),
+      el('td', {}, knopf('Entfernen', () => { entferneBeleg(f, x.hash); delete f.dateien[x.kennung]; speichere(); zeichne(); }, 'zwei klein')))))),
+    el('p', { className: 'leise' }, 'Entfernen zieht den Betrag wieder ab. Die Datei im Ordner bleibt erhalten.'),
+    el('div', { className: 'reihe' }, knopf('Belegliste für Excel speichern', () => exportiere(() => window.lotse.belegliste(belegListe(f), f.jahr)), 'zwei'))) : null];
 }
 
 function seiteDaten() {
@@ -320,7 +424,7 @@ function seiteDaten() {
   return [el('h1', {}, 'Datensicherung'),
     el('p', {}, 'Deine Eingaben bleiben auf diesem PC. Sie werden automatisch gespeichert und mit deinem Windows-Konto verschlüsselt. Für einen anderen PC brauchst du eine Sicherung.'),
     window.lotse ? el('div', { className: 'reihe' },
-      knopf('Sicherung erstellen', () => frage('Sicherung erstellen', 'Mindestens 10 Zeichen. Ohne das Passwort lässt sich die Datei nicht mehr öffnen.', true, async (p) => (await window.lotse.sichern(daten, p)) && 'Die Sicherung ist gespeichert.')),
+      knopf('Sicherung erstellen', () => frage('Sicherung erstellen', 'Mindestens 10 Zeichen. Ohne das Passwort lässt sich die Datei nicht mehr öffnen.', true, async (p) => { const ort = await window.lotse.sichern(daten, p); return ort && `Die Sicherung liegt hier: ${ort}`; })),
       knopf('Sicherung einlesen', () => frage('Sicherung einlesen', 'Das ersetzt alle Eingaben in diesem Programm.', false, async (p) => {
         const neu = await window.lotse.wiederherstellen(p);
         if (!neu) return '';
@@ -339,11 +443,11 @@ function zeichne() {
   nr = 0;
   aktualisiere();
   const s = SEITEN.find((x) => x.id === seite);
-  const teile = s ? formular(s) : { tipps: seiteTipps, ergebnis: seiteErgebnis, elster: seiteElster, daten: seiteDaten }[seite]();
+  const teile = s ? formular(s) : { tipps: seiteTipps, ergebnis: seiteErgebnis, elster: seiteElster, daten: seiteDaten, belege: seiteBelege }[seite]();
   m.replaceChildren(...teile.filter(Boolean));
   if (aktiv >= 0) m.querySelectorAll('input,select,button')[aktiv]?.focus();
 }
-function gehe(id) { seite = id; zeichne(); $('inhalt').scrollTop = 0; $('inhalt').focus(); }
+function gehe(id) { seite = id; if (id === 'belege') ladeOrdner(); zeichne(); $('inhalt').scrollTop = 0; $('inhalt').focus(); }
 
 function uebernehmeDaten(d) {
   const faelle = {};

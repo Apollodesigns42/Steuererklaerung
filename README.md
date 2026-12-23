@@ -21,6 +21,9 @@ Behinderung, Pflege, Unterhalt, Geldanlage, Spenden, Soli und Kirchensteuer.
 Import: liest das ELSTER-Übertragungsprotokoll einer Einkommensteuererklärung als PDF, auch wenn es nur aus Bildern besteht
 (Texterkennung auf dem eigenen PC). Alle Werte werden vor der Übernahme angezeigt. Verschlüsselte Falldateien anderer Programme gehen nicht.
 
+Arbeitsordner: liest aus einem selbst gewählten Ordner Vine-Tabellen (.xlsx), Protokolle der Umsatzsteuer-Voranmeldung und der
+Einkommensteuer, Rechnungen als PDF, JPG oder PNG. Jeder Wert wird vor der Übernahme angezeigt. Exporte landen im Unterordner `Export`.
+
 ## Was es nicht kann
 
 - **Direkt an das Finanzamt senden.** Dafür braucht es die ELSTER-Bibliothek ERiC und eine Hersteller-ID.
@@ -54,5 +57,7 @@ npm run dist    # Windows-Programm nach dist/
 - `src/kern/felder.js`: Formulare
 - `src/kern/umsatzsteuer.js`: Voranmeldungen und Umsatzsteuererklärung
 - `src/kern/einlesen.js`, `src/ui/pdfleser.js`: PDF-Import
+- `src/kern/belege.js`, `src/kern/xlsx.js`: Belege, Vine-Tabellen, Voranmeldungen
+- `ordner.js`: Zugriff auf den Arbeitsordner
 - `vendor.mjs`: kopiert pdf.js und Tesseract nach `src/vendor/`
 - `src/ui/`: Oberfläche
