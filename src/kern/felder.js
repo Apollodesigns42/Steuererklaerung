@@ -81,7 +81,7 @@ export const SEITEN = [
   ] },
   { id: 'ersatz', titel: 'Elterngeld, Krankengeld und Co.', text: 'Diese Leistungen sind steuerfrei, erhöhen aber den Steuersatz auf euer übriges Einkommen. Die Beträge stehen in den Bescheinigungen von Krankenkasse, Elterngeldstelle oder Agentur für Arbeit.', gruppen: [{ fuer: 'person', felder: [
     e('elterngeld', 'Elterngeld'), e('mutterschaftsgeld', 'Mutterschaftsgeld', 'Von der Krankenkasse. Den Zuschuss des Arbeitgebers und Kurzarbeitergeld trägst du unter „Lohn“ in Zeile 15 ein.'),
-    e('krankengeld', 'Krankengeld'), e('kinderkrankengeld', 'Kinderkrankengeld'), e('arbeitslosengeld', 'Arbeitslosengeld', 'Nur Arbeitslosengeld I, kein Bürgergeld.'),
+    e('krankengeld', 'Krankengeld'), e('kinderkrankengeld', 'Kinderkrankengeld'), e('arbeitslosengeld', 'Arbeitslosengeld', 'Betrag aus dem Leistungsnachweis der Agentur für Arbeit, bis dahin die Summe der Zahlungen auf deinem Konto. Nicht das „Entgelt für Rentenversicherung“ aus dem Aufhebungsbescheid. Kein Bürgergeld.'),
     e('lohnersatz', 'Andere Leistungen', 'z. B. Insolvenzgeld, Verdienstausfall. Was oben schon steht, hier nicht noch einmal eintragen.'),
   ] }] },
   { id: 'arbeit', titel: 'Werbungskosten', text: 'Alles, was du für deinen Job ausgibst. Ohne Nachweis zieht das Finanzamt 1.230 € pro Person ab. Erst was darüber liegt, bringt zusätzlich Geld.', gruppen: [
