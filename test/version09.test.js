@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { PARAMETER } from '../src/kern/parameter.js';
 import { rechne, werbungskosten, tarif, tarifMitFuenftel } from '../src/kern/rechner.js';
 import { elsterListe } from '../src/kern/elster.js';
-import { tipps } from '../src/kern/tipps.js';
+import { tipps, erwarteteTage } from '../src/kern/tipps.js';
 import { wechsel } from '../src/kern/betrieb.js';
 import { gleicheAb } from '../src/kern/umsatzsteuer.js';
 import { neuerFall, neuerBetrieb, neuesKind, ergaenze, vervollstaendige, SEITEN } from '../src/kern/felder.js';
@@ -83,4 +83,15 @@ test('Bewerbungen zählen nach Anzahl', () => {
   const x = lohn({ bewerbungenOnline: 10, bewerbungenPost: 2, bewerbungKm: 100, bewerbung: 30 });
   assert.equal(werbungskosten(x.personen[0], PARAMETER[2026]).posten.find((e) => e.id === 'bewerbung').betrag, 102);
   assert.equal(elsterListe(x, rechne(x)).flatMap((b) => b.zeilen).find((z) => z.name === 'Bewerbungskosten').wert, 102);
+});
+test('Beschäftigung nur einen Teil des Jahres', () => {
+  const x = { wochentage: 5, urlaub: 10, krank: 0 };
+  assert.equal(erwarteteTage(x, 2026), 240);
+  assert.equal(erwarteteTage({ ...x, beschVon: '2026-05-01' }, 2026), Math.round(250 * 245 / 365 - 10));
+  assert.equal(erwarteteTage({ ...x, beschVon: '2024-01-01', beschBis: '2026-12-31' }, 2026), 240);
+  assert.equal(erwarteteTage({ ...x, beschVon: '2026-08-01', beschBis: '2026-07-01' }, 2026), 0);
+  const p = vervollstaendige({ jahr: 2026, personen: [{ lstbZeitraum: '01.05. - 31.12.2026' }] }).personen[0];
+  assert.deepEqual([p.beschVon, p.beschBis, 'lstbZeitraum' in p], ['2026-05-01', '2026-12-31', false]);
+  const t = (y) => tipps(lohn({ urlaub: 20, wegKm: 30, wegAuto: true, wegTage: 148, ...y }), heute).some((z) => z.id === 'tage-offen-0');
+  assert.equal(t({}), true); assert.equal(t({ beschVon: '2026-05-01' }), false);
 });

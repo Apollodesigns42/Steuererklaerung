@@ -37,7 +37,8 @@ export const SEITEN = [
   { id: 'lohn', titel: 'Lohn', text: 'Reihenfolge und Nummern wie auf der Lohnsteuerbescheinigung. Was dort leer ist oder Striche hat, lässt du leer. Hattest du mehrere Bescheinigungen, trage je Zeile die Summe ein. Weicht eine Nummer ab, gilt der Text.', gruppen: [
     { titel: 'Lohnsteuerbescheinigung', fuer: 'person', felder: [
       { k: 'arbeitgeber', label: 'Arbeitgeber', hilfe: 'Nur für deine Übersicht. Mehrere mit Komma trennen.', typ: 'text', ...S },
-      { k: 'lstbZeitraum', label: 'Zeile 1: Beschäftigt vom – bis', typ: 'text' },
+      { k: 'beschVon', label: 'Zeile 1: Beschäftigt von', hilfe: 'Leer lassen, wenn du das ganze Jahr beschäftigt warst. Bei mehreren Arbeitgebern der erste Tag.', typ: 'datum' },
+      { k: 'beschBis', label: 'Zeile 1: Beschäftigt bis', hilfe: 'Leer lassen, wenn du am Jahresende noch beschäftigt warst.', typ: 'datum' },
       z('lstbU', 'Zeile 2: Zeiträume ohne Anspruch auf Arbeitslohn', 'Anzahl „U“'),
       { k: 'lstbBuchstaben', label: 'Zeile 2: Großbuchstaben', hilfe: 'z. B. S, M oder F', typ: 'text' },
       e('brutto', 'Zeile 3: Bruttoarbeitslohn'),
@@ -105,7 +106,7 @@ export const SEITEN = [
       z('bewerbungKm', 'Gefahrene Kilometer zu Vorstellungsgesprächen', 'Mit dem eigenen Auto, Hin- und Rückweg zusammen. Das Programm rechnet 0,30 € je Kilometer. Nur Fahrten, die dir niemand erstattet hat.'),
       e('bewerbung', 'Weitere Bewerbungskosten', 'z. B. Fotos, Beratung, Bahntickets oder Parkgebühren. Nur, was dir niemand erstattet hat.'),
       e('telefonMonat', 'Telefon und Internet pro Monat', 'Bei beruflicher Nutzung zählen 20 %, höchstens 20 € im Monat.', S),
-      z('telefonMonate', 'Monate mit beruflicher Nutzung'),
+      z('telefonMonate', 'Monate mit beruflicher Nutzung', 'Auch Monate, in denen du dich nur beworben hast.'),
       e('konto', 'Kontoführung', 'Üblich sind 16 € ohne Nachweis.'),
       e('erstausbildung', 'Eigene erste Ausbildung oder erstes Studium'),
       e('sonstigeWk', 'Sonstiges', 'z. B. Berufsrechtsschutz, berufliche Unfallversicherung, Steuerberatung zum Lohn'),
@@ -153,7 +154,7 @@ export const SEITEN = [
     e('vineEntnahme', 'Abweichender Wert der privat behaltenen Produkte', 'Leer lassen, um den vollen Amazon-Wert anzusetzen. Ein niedrigerer Wert braucht Belege.', { wenn: (o) => o.art === 'vine' && (+o.vineAnteil === 100 || +o.vineEntnahme > 0) }),
     e('waren', 'Waren und Fremdleistungen', ''),
     z('homeofficeTage', 'Homeoffice-Tage für diese Tätigkeit', '6 € am Tag. Tage aus deinem Angestelltenjob hier nicht noch einmal eintragen.'),
-    e('telefon', 'Telefon, Internet, Software', 'Nur der betriebliche Anteil.'),
+    e('telefon', 'Telefon, Internet, Software', 'Nur der betriebliche Anteil im Jahr. Was schon bei den Werbungskosten zählt, hier nicht noch einmal.'),
     z('km', 'Betrieblich gefahrene km mit dem Privatauto', '0,30 € je Kilometer'),
     e('fortbildung', 'Fortbildung und Fachliteratur', ''),
     e('versicherung', 'Betriebliche Versicherungen und Beiträge', 'z. B. Berufshaftpflicht, IHK, Berufsverband'),
@@ -262,10 +263,15 @@ export const neuesQuartal = (nr) => ({ ...leer('quartal'), nr });
 const QUARTALE = [1, 2, 3, 4];
 export const neuerFall = (jahr) => ({ ...leer('fall'), quartale: QUARTALE.map(neuesQuartal), pvEinheiten: 1, betriebe: [], unterhaltMonate: 12, jahr, personen: [neuePerson(), neuePerson()], kinder: [], erledigt: {}, ausgeblendet: {}, belege: [], vinePosten: {}, dateien: {} });
 
+/** Version 0.9.1 bis 0.9.4 kannte den Zeitraum nur als Text, z. B. „01.05. - 31.12.“. */
+function zeitraum({ lstbZeitraum, ...x } = {}, jahr) {
+  const d = [...String(lstbZeitraum || '').matchAll(/(\d{1,2})\.(\d{1,2})\./g)].map(([, t, m]) => `${jahr}-${m.padStart(2, '0')}-${t.padStart(2, '0')}`);
+  return d.length === 2 && !x.beschVon && !x.beschBis ? { ...x, beschVon: d[0], beschBis: d[1] } : x;
+}
 /** Ergänzt fehlende Felder, damit ältere Dateien nach Updates weiter funktionieren. */
 export const vervollstaendige = (f) => ({
   ...neuerFall(f.jahr), ...f,
-  personen: [0, 1].map((i) => ({ ...neuePerson(), ...f.personen?.[i] })),
+  personen: [0, 1].map((i) => ({ ...neuePerson(), ...zeitraum(f.personen?.[i], f.jahr) })),
   kinder: (f.kinder || []).map((k) => ({ ...neuesKind(), ...k })),
   quartale: QUARTALE.map((nr, i) => ({ ...neuesQuartal(nr), ...f.quartale?.[i], nr })),
   betriebe: (f.betriebe || []).map((x) => ({ ...neuerBetrieb(), ...x, art: x.art === 'vineSo' ? 'vine' : x.art, anlagen: (x.anlagen || []).map((a) => ({ ...neueAnlage(), ...a })) })),

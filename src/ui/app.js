@@ -1,6 +1,6 @@
 import { JAHRE, PARAMETER } from '../kern/parameter.js';
 import { rechne, werbungskosten } from '../kern/rechner.js';
-import { tipps, grenzsteuer, euro, erwarteteTage } from '../kern/tipps.js';
+import { tipps, grenzsteuer, euro, erwarteteTage, beschaeftigt } from '../kern/tipps.js';
 import { elsterListe } from '../kern/elster.js';
 import { wechsel } from '../kern/betrieb.js';
 import { SEITEN, ANLAGE, neuerFall, neuesKind, neuerBetrieb, neueAnlage, uebernimm, vervollstaendige, rufname, ergaenze, gleichesKind } from '../kern/felder.js';
@@ -147,7 +147,8 @@ function formular(s) {
     } else if (g.fuer === 'fall') teile.push(block(g.titel, g.zu, f, g.felder));
     else if (g.fuer === 'person') f.personen.slice(0, f.verheiratet ? 2 : 1).forEach((x, i) => {
       const name = f.verheiratet ? rufname(x) || (i ? 'Person 2' : 'Du') : '';
-      const extra = g.titel === 'Arbeitstage und Arbeitsweg' ? el('p', { className: 'leise' }, `Aus Wochentagen, Urlaub und Fehltagen ergeben sich rund ${erwarteteTage(x)} Arbeitstage.`) : null;
+      const extra = g.titel === 'Arbeitstage und Arbeitsweg' ? el('p', { className: 'leise' }, beschaeftigt(x, f.jahr) < 1 ? `Für deine Beschäftigungszeit (unter „Lohn“, Zeile 1) ergeben sich rund ${erwarteteTage(x, f.jahr)} Arbeitstage. Trag bei Urlaub und Fehltagen nur Tage aus dieser Zeit ein.`
+        : `Aus Wochentagen, Urlaub und Fehltagen ergeben sich rund ${erwarteteTage(x, f.jahr)} Arbeitstage. Warst du nicht das ganze Jahr beschäftigt, trag den Zeitraum unter „Lohn“ in Zeile 1 ein.`) : null;
       teile.push(block([name, g.titel].filter(Boolean).join(': '), g.zu, x, g.felder, extra));
     });
     else if (g.fuer === 'betrieb') {

@@ -8,7 +8,13 @@ export const euro = (x, stellen = 0) => new Intl.NumberFormat('de-DE', { style: 
 const datum = (iso) => iso.split('-').reverse().map(Number).join('.');
 const n = (x) => +x || 0;
 
-export const erwarteteTage = (x) => Math.max(0, Math.round(n(x.wochentage) * 50 - n(x.urlaub) - n(x.krank)));
+/** Anteil des Jahres, in dem die Person beschäftigt war (0 bis 1). */
+export function beschaeftigt(x, jahr) {
+  const tag = (d) => Date.parse(`${d}T00:00:00Z`) / 864e5, start = tag(`${jahr}-01-01`), ende = tag(`${jahr}-12-31`);
+  const von = Math.max(start, x.beschVon ? tag(x.beschVon) : start), bis = Math.min(ende, x.beschBis ? tag(x.beschBis) : ende);
+  return Math.max(0, bis - von + 1) / (ende - start + 1);
+}
+export const erwarteteTage = (x, jahr) => Math.max(0, Math.round(n(x.wochentage) * 50 * beschaeftigt(x, jahr) - n(x.urlaub) - n(x.krank)));
 
 /** Anteil, der vom nächsten Euro Gewinn an Steuern abgeht (0 bis 1). */
 export function grenzsteuer(fall, basis = rechne(fall)) {
@@ -52,10 +58,10 @@ export function tipps(fall, heute = new Date()) {
   P.forEach((x, i) => {
     if (!n(x.brutto)) return;
     const wk = wkVon(i), luecke = wk.pausch - wk.imVergleich;
-    const tage = erwarteteTage(x), belegt = n(x.wegTage) + n(x.homeofficeTage), offen = tage - belegt;
+    const tage = erwarteteTage(x, fall.jahr), belegt = n(x.wegTage) + n(x.homeofficeTage), offen = tage - belegt;
 
     if (belegt > tage + 5) tipp(`tage-viel-${i}`, 'pruefen', 'arbeit', `${vor(i)}${belegt} Arbeitstage sind mehr als plausibel`,
-      `Bei ${x.wochentage} Tagen pro Woche, ${n(x.urlaub)} Urlaubs- und ${n(x.krank)} Fehltagen bleiben rund ${tage} Arbeitstage. Eingetragen sind ${n(x.wegTage)} Fahrtage und ${n(x.homeofficeTage)} Tage im Homeoffice. Das Finanzamt fragt hier gern nach.`);
+      `Bei ${x.wochentage} Tagen pro Woche, ${n(x.urlaub)} Urlaubs- und ${n(x.krank)} Fehltagen bleiben ${beschaeftigt(x, fall.jahr) < 1 ? 'in deiner Beschäftigungszeit ' : ''}rund ${tage} Arbeitstage. Eingetragen sind ${n(x.wegTage)} Fahrtage und ${n(x.homeofficeTage)} Tage im Homeoffice. Das Finanzamt fragt hier gern nach.`);
     else if (!belegt && !n(x.wegKm) && tage) {
       let ab = 1;
       while (ab < 200 && entfernungspauschale(ab, tage, p) <= wk.pausch - wk.imVergleich) ab++;
