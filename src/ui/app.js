@@ -4,6 +4,7 @@ import { tipps, grenzsteuer, euro, erwarteteTage } from '../kern/tipps.js';
 import { elsterListe } from '../kern/elster.js';
 import { wechsel } from '../kern/betrieb.js';
 import { SEITEN, ANLAGE, neuerFall, neuesKind, neuerBetrieb, neueAnlage, uebernimm, vervollstaendige } from '../kern/felder.js';
+import { umsatzsteuer, abgabe } from '../kern/umsatzsteuer.js';
 import { zahl, zeige } from './format.js';
 
 const $ = (id) => document.getElementById(id);
@@ -61,6 +62,8 @@ function aktualisiere() {
   $('jahr').replaceChildren(...JAHRE.map((j) => el('option', { value: j, selected: j === daten.jahr }, String(j))));
   const hier = SEITEN.some((s) => s.id === seite) ? laufend.t.filter((t) => t.seite === seite && !f.ausgeblendet[t.id]) : [];
   $('wtab')?.replaceWith(wechselTabelle());
+  f.quartale.forEach((_, i) => $(`ustq${i}`)?.replaceWith(quartalTabelle(i)));
+  $('ustjahr')?.replaceWith(ustJahr());
   $('rand').replaceChildren(...(SEITEN.some((s) => s.id === seite) ? [el('h2', {}, 'Für dich'),
     ...(hier.length ? hier.map((t) => karte(t, false)) : [el('p', { className: 'leise' }, leer ? 'Tipps erscheinen, sobald Lohn oder Selbstständigkeit eingetragen sind.' : 'Hier ist gerade nichts zu holen.')])] : []));
 }
@@ -110,7 +113,13 @@ function formular(s) {
     return el('details', { className: 'gruppe', open: felder.some((d) => o[d.k] && o[d.k] !== '0') }, el('summary', {}, titel), inhalt);
   };
   for (const g of s.gruppen) {
-    if (g.fuer === 'fall') teile.push(block(g.titel, g.zu, f, g.felder));
+    if (g.fuer === 'quartal') {
+      if (f.ustStatus !== 'regel') teile.push(el('p', {}, f.ustStatus === 'ku' ? `${f.jahr} bist du Kleinunternehmer. Du brauchst keine Voranmeldungen und keine Umsatzsteuererklärung abzugeben.` : 'Wähle zuerst unter „Umsatzsteuer“ deinen Status für dieses Jahr.'), knopf('Status ändern', () => gehe('wechsel'), 'zwei'));
+      else {
+        f.quartale.forEach((q, i) => teile.push(block(`${i + 1}. Quartal`, false, q, g.felder, quartalTabelle(i))));
+        teile.push(ustJahr());
+      }
+    } else if (g.fuer === 'fall') teile.push(block(g.titel, g.zu, f, g.felder));
     else if (g.fuer === 'person') f.personen.slice(0, f.verheiratet ? 2 : 1).forEach((x, i) => {
       const name = f.verheiratet ? x.name || (i ? 'Person 2' : 'Du') : '';
       const extra = g.titel === 'Arbeitstage' ? el('p', { className: 'leise' }, `Aus Wochentagen, Urlaub und Fehltagen ergeben sich rund ${erwarteteTage(x)} Arbeitstage.`) : null;
@@ -140,6 +149,41 @@ function formular(s) {
   const weiter = SEITEN[i + 1] || ENDE[0];
   teile.push(el('div', { className: 'reihe' }, i ? knopf('Zurück', () => gehe(SEITEN[i - 1].id), 'zwei') : null, knopf(`Weiter: ${weiter.titel}`, () => gehe(weiter.id))));
   return teile;
+}
+
+const betragZeile = (a, b, s) => el('tr', { className: s ? 'summe' : '' }, el('th', { scope: 'row' }, a), el('td', {}, typeof b === 'string' ? b : euro(b, 2)));
+
+function quartalTabelle(i) {
+  const f = fall(), q = umsatzsteuer(f).quartale[i];
+  if (q.leer) return el('div', { id: `ustq${i}` });
+  const tag = abgabe(f.jahr, i + 1).toLocaleDateString('de-DE');
+  const teil = (a, b) => (b ? betragZeile(a, b) : null), z = q.gemeldet;
+  return el('div', { id: `ustq${i}` }, el('h3', {}, z ? 'So wäre es richtig' : 'So meldest du es an'), el('table', {}, el('tbody', {},
+    teil('Vine, netto', q.vine), teil('Weitere Umsätze', q.weitere), teil('Eigenverbrauch', q.eigen), teil('Einspeisung', q.einspeisung),
+    betragZeile('Kennzahl 81: Umsätze zu 19 %, volle Euro', `${q.umsatz.toLocaleString('de-DE')} €`, true), betragZeile('Steuer darauf', q.steuer), betragZeile('Kennzahl 66: Vorsteuer', q.vorsteuer),
+    betragZeile(q.zahllast < 0 ? 'Kennzahl 83: Überschuss für dich' : 'Kennzahl 83: Vorauszahlung', q.zahllast, true),
+    z ? betragZeile('Von dir gemeldet', z.zahllast) : null, z ? betragZeile('Unterschied', q.zahllast - z.zahllast) : null)),
+  z ? null : el('p', { className: 'leise' }, `Abgeben und zahlen bis ${tag}, mit Dauerfristverlängerung einen Monat später.`));
+}
+
+function ustJahr() {
+  const f = fall(), u = umsatzsteuer(f);
+  if (u.leer) return el('div', { id: 'ustjahr' });
+  const vb = f.betriebe.find((b) => b.art === 'vine' || b.art === 'vineSo'), x = u.uebernahme, pv = +f.pvKwp > 0;
+  return el('section', { className: 'gruppe', id: 'ustjahr' }, el('h2', {}, `Umsatzsteuererklärung ${f.jahr}`),
+    u.offen ? el('p', { className: 'leise' }, 'Vollständig erst, wenn alle vier Quartale eingetragen sind. Noch nicht abgegebene Voranmeldungen zählen so, wie sie oben berechnet sind.') : null,
+    el('table', {}, el('tbody', {},
+      betragZeile('Lieferungen und sonstige Leistungen zu 19 %', `${u.lieferungen.toLocaleString('de-DE')} €`), betragZeile('Unentgeltliche Wertabgaben zu 19 % (Eigenverbrauch)', `${u.wertabgaben.toLocaleString('de-DE')} €`),
+      betragZeile('Summe der Steuer', u.steuer), betragZeile('Vorsteuer', -u.vorsteuer), betragZeile('Vorauszahlungssoll', -u.soll),
+      betragZeile(u.abschluss < 0 ? 'Erstattung' : 'Abschlusszahlung', Math.abs(u.abschluss), true))),
+    vb || pv ? el('div', {}, el('h3', {}, 'Für die Einkommensteuer und den Wechsel'), el('table', {}, el('tbody', {},
+      vb ? betragZeile('Vine, Amazon-Wert im Jahr', x.vineWert) : null, vb ? betragZeile('Umsatzsteuer auf Vine, im Steuerjahr gezahlt', x.vineUst) : null,
+      pv ? betragZeile('Umsatzsteuer auf Eigenverbrauch', x.pvEigenUst) : null, pv ? betragZeile('Einspeisevergütung', x.pvEinspeisung) : null)),
+    el('div', { className: 'reihe' }, knopf('Diese Werte übernehmen', () => {
+      if (vb) Object.assign(vb, { vineWert: x.vineWert, vineUst: x.vineUst });
+      if (pv) Object.assign(f, { pvEigenUst: x.pvEigenUst, pvEinspeisung: x.pvEinspeisung });
+      speichere(); zeichne(); melde('Übernommen', 'Die Werte stehen jetzt bei Vine und Photovoltaik. Änderst du hier später etwas, übernimm sie noch einmal.');
+    }, 'zwei'))) : null);
 }
 
 function wechselTabelle() {

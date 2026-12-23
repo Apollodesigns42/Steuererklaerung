@@ -129,6 +129,19 @@ export const SEITEN = [
     e('pvMieteUst', 'Umsatzsteuer in deiner Monatsrate', 'Steht auf der Rechnung des Vermieters.', { ...S, wenn: (o) => o.pvModell === 'miete' }),
     e('pvEigenUst', 'Umsatzsteuer auf deinen Eigenverbrauch im Jahr', 'Laut deinen Voranmeldungen.', { wenn: (o) => o.ustStatus === 'regel' }),
   ] }] },
+  { id: 'ust', titel: 'Umsatzsteuer melden', text: 'Trage je Quartal deine Werte ein. Das Programm rechnet daraus die Voranmeldung und die Umsatzsteuererklärung. Es kennt nur Umsätze zu 19 % aus Deutschland.', gruppen: [{ fuer: 'quartal', felder: [
+    e('vine', 'Vine: Amazon-Wert', 'Voller Wert laut Amazon-Tabelle. Deinen Prozentsatz und die Umsatzsteuer rechnet das Programm heraus.', { wenn: (o, f) => f.betriebe.some((x) => x.art === 'vine' || x.art === 'vineSo') }),
+    e('umsatz', 'Weitere Umsätze zu 19 %, netto', '', { wenn: (o, f) => f.betriebe.some((x) => x.art === 'frei' || x.art === 'gewerbe') }),
+    z('eigenKwh', 'Photovoltaik: Eigenverbrauch in kWh', '', { wenn: (o, f) => +f.pvKwp > 0 }),
+    z('eigenCent', 'Dein Strompreis netto in Cent je kWh', 'Bei einem Preiswechsel im Quartal den Durchschnitt.', { wenn: (o, f) => +f.pvKwp > 0 }),
+    z('einspKwh', 'Photovoltaik: Einspeisung in kWh', '', { wenn: (o, f) => +f.pvKwp > 0 }),
+    z('einspCent', 'Einspeisevergütung netto in Cent je kWh', '', { wenn: (o, f) => +f.pvKwp > 0 }),
+    e('vorsteuer', 'Vorsteuer aus Rechnungen', 'Zum Beispiel aus der Miete für die Photovoltaikanlage.'),
+    b('gemeldet', 'Voranmeldung ist schon abgegeben'),
+    e('gemUmsatz', 'Gemeldeter Umsatz (Kennzahl 81)', '', { wenn: (o) => o.gemeldet }),
+    e('gemVorsteuer', 'Gemeldete Vorsteuer (Kennzahl 66)', '', { wenn: (o) => o.gemeldet }),
+    b('bezahlt', 'Bis zum 10. Januar des Folgejahres bezahlt', 'Dann zählt die Zahlung bei der Einkommensteuer noch für dieses Jahr.', { wenn: (o) => o.nr === 4 }),
+  ] }] },
   { id: 'kinder', titel: 'Kinder', gruppen: [{ fuer: 'kind', felder: [
     { k: 'name', label: 'Vorname', typ: 'text', ...S },
     { k: 'geburt', label: 'Geburtsdatum', typ: 'datum', ...S },
@@ -199,13 +212,16 @@ const leer = (fuer) => {
 export const neuePerson = () => ({ ...leer('person'), wochentage: 5, urlaub: 28, telefonMonate: 12 });
 export const neuesKind = () => leer('kind');
 export const neuerBetrieb = () => ({ ...leer('betrieb'), hebesatz: 400, vineAnteil: 100, anlagen: [] });
-export const neuerFall = (jahr) => ({ ...leer('fall'), pvEinheiten: 1, betriebe: [], unterhaltMonate: 12, jahr, personen: [neuePerson(), neuePerson()], kinder: [], erledigt: {}, ausgeblendet: {} });
+export const neuesQuartal = (nr) => ({ ...leer('quartal'), nr });
+const QUARTALE = [1, 2, 3, 4];
+export const neuerFall = (jahr) => ({ ...leer('fall'), quartale: QUARTALE.map(neuesQuartal), pvEinheiten: 1, betriebe: [], unterhaltMonate: 12, jahr, personen: [neuePerson(), neuePerson()], kinder: [], erledigt: {}, ausgeblendet: {} });
 
 /** Ergänzt fehlende Felder, damit ältere Dateien nach Updates weiter funktionieren. */
 export const vervollstaendige = (f) => ({
   ...neuerFall(f.jahr), ...f,
   personen: [0, 1].map((i) => ({ ...neuePerson(), ...f.personen?.[i] })),
   kinder: (f.kinder || []).map((k) => ({ ...neuesKind(), ...k })),
+  quartale: QUARTALE.map((nr, i) => ({ ...neuesQuartal(nr), ...f.quartale?.[i], nr })),
   betriebe: (f.betriebe || []).map((x) => ({ ...neuerBetrieb(), ...x, anlagen: (x.anlagen || []).map((a) => ({ ...neueAnlage(), ...a })) })),
 });
 

@@ -1,3 +1,4 @@
+import { umsatzsteuer } from './umsatzsteuer.js';
 import { PARAMETER } from './parameter.js';
 import { pvFrei, wechsel } from './betrieb.js';
 import { rechne, kindMonate, alterAmJahresende, entfernungspauschale } from './rechner.js';
@@ -267,6 +268,18 @@ export function tipps(fall, heute = new Date()) {
     if (pv) tipp('w-pv', 'plan', 'wechsel', 'Netzbetreiber informieren', `Ab 1.1.${J} gehört auf die Einspeisevergütung 19 % Umsatzsteuer. Teile deinem Netzbetreiber den Wechsel mit, dann zahlt er sie zusätzlich und du führst sie ab. ${fall.pvModell === 'miete' ? 'Aus der Miete kannst du dann Vorsteuer ziehen, dafür wird dein Eigenverbrauch umsatzsteuerpflichtig.' : String(fall.pvUst) === '0' ? 'Auf deinen Eigenverbrauch fällt bei einer Anlage mit 0 % normalerweise keine Umsatzsteuer an.' : 'Holst du dir Vorsteuer aus dem Kauf zurück, wird dafür dein Eigenverbrauch umsatzsteuerpflichtig.'}`);
     tipp('w-formal', 'plan', 'wechsel', 'Was sich im Alltag ändert', `Rechnungen ab Leistungsdatum 1.1.${J} mit 19 % oder 7 %, der Kleinunternehmer-Hinweis entfällt. Beantrage beim Finanzamt die Ist-Versteuerung, dann zahlst du Umsatzsteuer erst nach Zahlungseingang. Frag auch, ob du monatlich oder vierteljährlich voranmelden musst. Die Regelbesteuerung gilt für alle Tätigkeiten zusammen, auch für die Photovoltaik.`);
   } else if (fall.ustStatus === 'ku' && betriebe.length && w.pflicht === 'ja') tipp('ku-grenze', 'pruefen', 'wechsel', 'Kleinunternehmergrenze überschritten', `Dein Umsatz von ${euro(w.umsatz)} liegt über 25.000 €. Ab 1.1.${J} gilt für dich die Regelbesteuerung. Aktiviere hier den Wechsel, dann rechnen wir ihn durch.`);
+
+  // ---------- Umsatzsteuer melden ----------
+  if (fall.ustStatus === 'regel') {
+    const u = umsatzsteuer(fall), abw = u.quartale.map((q, i) => ({ nr: i + 1, d: q.gemeldet ? q.gemeldet.zahllast - q.zahllast : 0 }));
+    const liste = (l) => l.map((q) => `${q.nr}. Quartal ${euro(Math.abs(q.d), 2)}`).join(', ');
+    const viel = abw.filter((q) => q.d > 1), wenig = abw.filter((q) => q.d < -1);
+    if (wenig.length) tipp('ust-wenig', 'pruefen', 'ust', 'Zu wenig Umsatzsteuer gemeldet', `Nach deinen Eingaben fehlen: ${liste(wenig)}. Prüfe die Werte. Stimmen sie, musst du die Voranmeldung berichtigen.`);
+    if (viel.length) tipp('ust-viel', 'info', 'ust', `${euro(viel.reduce((s, q) => s + q.d, 0))} zu viel Umsatzsteuer gemeldet`, `${liste(viel)}. Du brauchst die Voranmeldungen dafür nicht zu berichtigen. Mit den richtigen Jahreswerten in der Umsatzsteuererklärung bekommst du das Geld zurück.`);
+    if (u.quartale.some((q) => q.preisFehlt)) tipp('ust-preis', 'pruefen', 'ust', 'Strompreis fehlt', 'Du hast Kilowattstunden ohne Preis eingetragen. Der Umsatz ist deshalb zu niedrig.');
+    const vb = betriebe.find((b) => b.art === 'vine' || b.art === 'vineSo');
+    if (vb && fall.quartale.every((q) => n(q.vine)) && Math.abs(u.uebernahme.vineWert - n(vb.vineWert)) > 1) tipp('ust-vine', 'pruefen', 'ust', 'Vine: Quartale und Jahreswert passen nicht zusammen', `Die Quartale ergeben ${euro(u.uebernahme.vineWert, 2)}, bei der Einkommensteuer stehen ${euro(n(vb.vineWert), 2)}. Stornos fehlen oft in früh heruntergeladenen Tabellen. Maßgeblich ist die Tabelle für das ganze Jahr.`);
+  }
 
   // ---------- Familie ----------
   const kinder = fall.kinder.filter((k) => kindMonate(k, fall.jahr) > 0);

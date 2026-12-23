@@ -1,5 +1,6 @@
 import { PARAMETER } from './parameter.js';
 import { pvFrei, vineAnsatz } from './betrieb.js';
+import { umsatzsteuer } from './umsatzsteuer.js';
 import { kindMonate, alterAmJahresende } from './rechner.js';
 const n = (x) => +x || 0;
 
@@ -71,8 +72,17 @@ export function elsterListe(fall, ergebnis) {
       ['Gewinn oder Verlust', b.gewinn], ['Gewerbesteuer-Messbetrag', b.messbetrag], ['Tatsächlich zu zahlende Gewerbesteuer', b.gewerbesteuer],
     ], b.messbetrag ? 'Du musst zusätzlich eine Gewerbesteuererklärung abgeben.' : '');
   }));
-  const vineNetto = Math.floor(fall.betriebe.reduce((x, b) => x + vineAnsatz(b), 0) / 1.19);
-  if (fall.ustStatus === 'regel' && (fall.betriebe.length || n(fall.pvKwp))) blaetter.push({ id: 'ust', titel: `Umsatzsteuererklärung ${fall.jahr}`, zeilen: vineNetto ? [{ id: 'ust:vine', name: 'Vine: Umsätze zu 19 %, ohne Umsatzsteuer', wert: vineNetto }, { id: 'ust:vineSteuer', name: 'Vine: Steuer', wert: Math.round(vineNetto * 19) / 100 }] : [], hinweis: 'Eine Erklärung für alle Tätigkeiten zusammen, nicht je Steuernummer. Steckt die Umsatzsteuer im angesetzten Vine-Wert, wird sie herausgerechnet und nicht aufgeschlagen. ' + 'Zusätzlich nötig, weil du in diesem Jahr in der Regelbesteuerung warst. Du gibst sie in Mein ELSTER als eigenes Formular ab, einschließlich Photovoltaik. Steuerlotse berechnet sie nicht.' });
+  if (fall.ustStatus === 'regel' && (fall.betriebe.length || n(fall.pvKwp))) {
+    const u = umsatzsteuer(fall), vineNetto = Math.floor(fall.betriebe.reduce((x, b) => x + vineAnsatz(b), 0) / 1.19);
+    const zeile = (id, name, wert, o) => ({ id: `ust:${id}`, name, wert, ...o });
+    u.quartale.forEach((q, i) => { if (!q.leer && !q.gemeldet) blaetter.push({ id: `ustva${i + 1}`, titel: `Umsatzsteuer-Voranmeldung ${i + 1}. Quartal ${fall.jahr}`,
+      hinweis: 'Eigenes Formular in Mein ELSTER.', zeilen: [zeile(`q${i}u`, 'Kennzahl 81: Umsätze zu 19 %', q.umsatz, Z), zeile(`q${i}v`, 'Kennzahl 66: Vorsteuer', q.vorsteuer), zeile(`q${i}z`, 'Kennzahl 83: Vorauszahlung oder Überschuss', q.zahllast)] }); });
+    blaetter.push({ id: 'ust', titel: `Umsatzsteuererklärung ${fall.jahr}`,
+      zeilen: !u.leer ? [zeile('l', 'Lieferungen und sonstige Leistungen zu 19 %', u.lieferungen, Z), zeile('w', 'Unentgeltliche Wertabgaben zu 19 % (Eigenverbrauch)', u.wertabgaben, Z), zeile('s', 'Summe der Steuer', u.steuer),
+        zeile('v', 'Vorsteuer aus Rechnungen', u.vorsteuer), zeile('r', 'Verbleibende Umsatzsteuer', u.verbleibend), zeile('p', 'Vorauszahlungssoll', u.soll), zeile('a', 'Abschlusszahlung (Minus = Erstattung)', u.abschluss)]
+        : vineNetto ? [zeile('vine', 'Vine: Umsätze zu 19 %, ohne Umsatzsteuer', vineNetto, Z), zeile('vineSteuer', 'Vine: Steuer', Math.round(vineNetto * 19) / 100)] : [],
+      hinweis: `Eigenes Formular in Mein ELSTER, eine Erklärung für alle Tätigkeiten zusammen. ${u.leer ? 'Trage deine Quartale unter „Umsatzsteuer melden“ ein, dann stehen hier alle Werte.' : 'Vergleiche das Vorauszahlungssoll mit deinen abgegebenen Voranmeldungen.'}` });
+  }
   if (pvFrei(fall)?.frei) blaetter.push({ id: 'pv', titel: 'Photovoltaik', zeilen: [], hinweis: 'Deine Anlage ist einkommensteuerfrei. Sie gehört weder in die Anlage G noch in eine Anlage EÜR.' });
 
   fall.kinder.forEach((k, i) => {

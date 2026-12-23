@@ -22,7 +22,8 @@ Behinderung, Pflege, Unterhalt, Geldanlage, Spenden, Soli und Kirchensteuer.
 
 - **Direkt an das Finanzamt senden.** Dafür braucht es die ELSTER-Bibliothek ERiC und eine Hersteller-ID.
   Beides gibt es nur nach Registrierung im [ELSTER-Entwicklerbereich](https://www.elster.de/eportal/infoseite/entwickler).
-- Umsatzsteuer-Voranmeldungen, Umsatzsteuer- und Gewerbesteuererklärung.
+- Umsatzsteuer: nur Quartalsmeldungen und Jahreserklärung mit inländischen Umsätzen zu 19 % (Vine, Photovoltaik, übrige). Keine 7 %, kein Ausland, keine Monatsmeldungen.
+- Gewerbesteuererklärung.
 - Renten, Pensionen, Vermietung, Auslandseinkünfte, Abfindungen, Kapitalverluste.
 - Altersentlastungsbetrag, gekürzter Vorsorge-Höchstbetrag für Beamte, besonderes Kirchgeld, Kappung der Kirchensteuer.
 
