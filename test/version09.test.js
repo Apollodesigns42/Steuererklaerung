@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PARAMETER } from '../src/kern/parameter.js';
-import { rechne, tarif, tarifMitFuenftel } from '../src/kern/rechner.js';
+import { rechne, werbungskosten, tarif, tarifMitFuenftel } from '../src/kern/rechner.js';
+import { elsterListe } from '../src/kern/elster.js';
 import { tipps } from '../src/kern/tipps.js';
 import { wechsel } from '../src/kern/betrieb.js';
 import { gleicheAb } from '../src/kern/umsatzsteuer.js';
@@ -77,4 +78,9 @@ test('Alle Zeilen der Lohnsteuerbescheinigung haben ein Feld und wirken richtig'
 });
 test('Alte Einordnung von Vine wird beim Laden zu Gewerbe', () => {
   assert.equal(vervollstaendige({ jahr: 2026, betriebe: [{ art: 'vineSo', vineWert: 5 }] }).betriebe[0].art, 'vine');
+});
+test('Bewerbungen zählen nach Anzahl', () => {
+  const x = lohn({ bewerbungenOnline: 10, bewerbungenPost: 2, bewerbung: 30 });
+  assert.equal(werbungskosten(x.personen[0], PARAMETER[2026]).posten.find((e) => e.id === 'bewerbung').betrag, 72);
+  assert.equal(elsterListe(x, rechne(x)).flatMap((b) => b.zeilen).find((z) => z.name === 'Bewerbungskosten').wert, 72);
 });

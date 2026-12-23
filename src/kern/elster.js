@@ -1,7 +1,7 @@
 import { PARAMETER } from './parameter.js';
 import { pvFrei, vineAnsatz } from './betrieb.js';
 import { umsatzsteuer } from './umsatzsteuer.js';
-import { kindMonate, alterAmJahresende, lohnersatzSumme } from './rechner.js';
+import { kindMonate, alterAmJahresende, lohnersatzSumme, bewerbungskosten } from './rechner.js';
 import { rufname } from './felder.js';
 const tag = (d) => String(d || '').split('-').reverse().join('.');
 const n = (x) => +x || 0;
@@ -39,7 +39,7 @@ export function elsterListe(fall, ergebnis) {
       ['Aufwendungen für öffentliche Verkehrsmittel', n(x.oepnvKosten)], ['Steuerfreie Arbeitgeberleistungen für den Weg', n(x.wegErstattung), A], ['Pauschal besteuerte Arbeitgeberleistungen für den Weg', n(x.wegPauschal), A],
       ['Beiträge zu Berufsverbänden', n(x.gewerkschaft)], ['Arbeitsmittel', n(x.arbeitsmittel)],
       ['Homeoffice-Pauschale: Anzahl Tage', Math.min(n(x.homeofficeTage), 210), Z],
-      ['Fortbildungskosten', n(x.fortbildung)], ['Bewerbungskosten', n(x.bewerbung)],
+      ['Fortbildungskosten', n(x.fortbildung)], ['Bewerbungskosten', bewerbungskosten(x, p)],
       ['Weitere Werbungskosten: Telefon und Internet', Math.min(n(x.telefonMonat) * 0.2, 20) * n(x.telefonMonate)],
       ['Weitere Werbungskosten: Kontoführung', n(x.konto)],
       ['Weitere Werbungskosten: Umzugskosten inkl. Pauschale', ergebnis.bescheide.flatMap((b) => b.wk)[i]?.posten.find((e) => e.id === 'umzug')?.betrag || 0],

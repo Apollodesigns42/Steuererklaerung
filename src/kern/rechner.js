@@ -71,6 +71,8 @@ export const entfernungspauschale = (km, fahrten, p) => {
   return (Math.min(k, 20) * p.kmBis20 + pos(k - 20) * p.kmAb21) * n(fahrten);
 };
 
+export const bewerbungskosten = (x, p) => n(x.bewerbungenOnline) * p.bewerbungOnline + n(x.bewerbungenPost) * p.bewerbungPost + n(x.bewerbung);
+
 export function werbungskosten(x, p, haushaltPersonen = 1) {
   const posten = [];
   const add = (id, name, betrag) => { if (betrag) posten.push({ id, name, betrag: cent(betrag) }); };
@@ -81,7 +83,7 @@ export function werbungskosten(x, p, haushaltPersonen = 1) {
   add('homeoffice', 'Homeoffice-Pauschale', Math.min(n(x.homeofficeTage) * p.homeofficeTag, p.homeofficeMax - n(x.homeofficeBetrieb)));
   add('arbeitsmittel', 'Arbeitsmittel', n(x.arbeitsmittel));
   add('fortbildung', 'Fortbildung', n(x.fortbildung));
-  add('bewerbung', 'Bewerbungen', n(x.bewerbung));
+  add('bewerbung', 'Bewerbungen', bewerbungskosten(x, p));
   add('telefon', 'Telefon und Internet', Math.min(n(x.telefonMonat) * 0.2, 20) * n(x.telefonMonate));
   add('konto', 'Kontoführung', n(x.konto));
   add('reise', 'Dienstreisen', pos(n(x.reise8h) * p.verpflegung8h + n(x.reise24h) * p.verpflegung24h

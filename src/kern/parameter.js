@@ -4,6 +4,7 @@ const gemeinsam = {
   homeofficeTag: 6, homeofficeMax: 1260,
   ohneAutoMax: 4500,
   verpflegung8h: 14, verpflegung24h: 28, dienstreiseKm: 0.30,
+  bewerbungOnline: 2.5, bewerbungPost: 8.5, // übliche Schätzwerte, nicht gesetzlich festgelegt
   zweitwohnungMonat: 1000,
   umzugBerechtigter: 964, umzugWeitere: 643,
   sparerPauschbetrag: 1000,
