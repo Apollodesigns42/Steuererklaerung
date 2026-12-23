@@ -42,6 +42,7 @@ input[inputmode] { text-align: right; font-variant-numeric: tabular-nums; }
 fieldset { border: 1px solid var(--linie); border-radius: 6px; margin: 12px 0; padding: 6px 14px 14px; } legend { font-weight: 650; padding: 0 6px; }
 .tipp.pruefen { background: var(--warnzart); border-color: var(--warn); }
 .tipp .kopf { display: flex; gap: 12px; justify-content: space-between; align-items: baseline; }
+.hinweis { border-left: 3px solid var(--warn); padding-left: 12px; }
 .plus { color: var(--akzent); font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; }
 table { width: 100%; border-collapse: collapse; } td, th { padding: 7px 0; border-top: 1px solid var(--linie); text-align: left; vertical-align: top; font-weight: 400; }
 tr:first-child > * { border-top: 0; } td:last-child { text-align: right; font-variant-numeric: tabular-nums; }

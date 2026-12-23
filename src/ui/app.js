@@ -5,6 +5,8 @@ import { elsterListe } from '../kern/elster.js';
 import { wechsel } from '../kern/betrieb.js';
 import { SEITEN, ANLAGE, neuerFall, neuesKind, neuerBetrieb, neueAnlage, uebernimm, vervollstaendige } from '../kern/felder.js';
 import { umsatzsteuer, abgabe } from '../kern/umsatzsteuer.js';
+import { liesProtokoll, uebernimmEintraege, bisher } from '../kern/einlesen.js';
+import { liesPdf } from './pdfleser.js';
 import { zahl, zeige } from './format.js';
 
 const $ = (id) => document.getElementById(id);
@@ -21,7 +23,7 @@ function el(tag, attr = {}, ...kinder) {
 }
 const knopf = (text, onclick, klasse = '') => el('button', { type: 'button', className: `knopf ${klasse}`, onclick }, text);
 
-const ENDE = [{ id: 'tipps', titel: 'Alle Tipps' }, { id: 'ergebnis', titel: 'Ergebnis' }, { id: 'elster', titel: 'An ELSTER übertragen' }, { id: 'daten', titel: 'Datensicherung' }];
+const ENDE = [{ id: 'tipps', titel: 'Alle Tipps' }, { id: 'ergebnis', titel: 'Ergebnis' }, { id: 'elster', titel: 'An ELSTER übertragen' }, { id: 'daten', titel: 'Datensicherung und Import' }];
 let daten = { jahr: 2026, faelle: { 2026: neuerFall(2026) } };
 let seite = 'person', laufend, geladen = false;
 const fall = () => daten.faelle[daten.jahr];
@@ -217,7 +219,7 @@ function seiteTipps() {
 function seiteErgebnis() {
   const { r } = laufend, f = fall();
   const tab = (zeilen) => el('table', {}, el('tbody', {}, zeilen.filter(Boolean).map(([a, b, s]) => el('tr', { className: s ? 'summe' : '' }, el('th', { scope: 'row' }, a), el('td', {}, euro(b, 2))))));
-  const zeile = (a, b) => (b ? [a, b] : null);
+  const zeile = (a, b) => (Math.round(b * 100) ? [a, b] : null);
   return [el('h1', {}, `Ergebnis ${f.jahr}`),
     el('p', { className: 'gross' }, euro(Math.abs(r.erstattung), 2)), el('p', {}, r.erstattung >= 0 ? 'bekommst du voraussichtlich zurück.' : 'musst du voraussichtlich nachzahlen.'),
     el('p', { className: 'leise' }, 'Unverbindliche Berechnung. Maßgeblich ist der Steuerbescheid des Finanzamts.'),
@@ -257,6 +259,51 @@ function seiteElster() {
       })))))];
 }
 
+// ---------- PDF einlesen ----------
+let einlesung; // { status } oder { ergebnis, aus: Set abgewählter Einträge }
+async function einlesen(datei) {
+  const status = (t) => { einlesung = { status: t }; if (seite === 'daten') zeichne(); };
+  status('Das PDF wird gelesen …');
+  try {
+    const ergebnis = liesProtokoll(await liesPdf(datei, (i, n) => status(`Seite ${i} von ${n} gelesen …`)));
+    if (!JAHRE.includes(ergebnis.jahr)) throw new Error(ergebnis.jahr ? `Das Steuerjahr ${ergebnis.jahr} kennt dieses Programm nicht.` : 'Das Steuerjahr ließ sich nicht erkennen.');
+    einlesung = { ergebnis, aus: new Set() };
+  } catch (e) { einlesung = null; melde('PDF nicht eingelesen', e.message); }
+  if (seite === 'daten') zeichne();
+}
+
+function einleseBereich() {
+  if (einlesung?.status) return el('section', { className: 'gruppe' }, el('h2', {}, 'Steuererklärung aus PDF einlesen'), el('p', { role: 'status' }, einlesung.status));
+  if (!einlesung) {
+    return el('section', { className: 'gruppe' }, el('h2', {}, 'Steuererklärung aus PDF einlesen'),
+      el('p', {}, 'Wähle das ELSTER-Übertragungsprotokoll deiner Einkommensteuererklärung, zum Beispiel aus Taxman. Das Lesen dauert bis zu einer Minute und läuft nur auf diesem PC. Du prüfst alle Werte, bevor sie übernommen werden.'),
+      el('input', { type: 'file', accept: '.pdf', 'aria-label': 'PDF auswählen', onchange: (e) => e.target.files[0] && einlesen(e.target.files[0]) }));
+  }
+  const { ergebnis: r, aus } = einlesung, alt = daten.faelle[r.jahr] || neuerFall(r.jahr);
+  const def = (e) => SEITEN.flatMap((s) => s.gruppen).filter((g) => g.fuer === (e.fuer === 'vine' ? 'betrieb' : e.fuer)).flatMap((g) => g.felder).find((d) => d.k === e.k);
+  const text = (e, v) => { const d = def(e); return v == null || v === '' || v === 0 ? '–' : typeof v === 'boolean' ? (v ? 'ja' : 'nein') : d.typ === 'datum' ? v.split('-').reverse().join('.') : d.typ === 'euro' ? euro(v, 2) : String(v); };
+  const name = (e) => r.eintraege.find((x) => x.fuer === e.fuer && x.nr === e.nr && x.k === 'name')?.wert;
+  const gruppen = new Map();
+  for (const e of r.eintraege) {
+    const g = { fall: 'Allgemein', person: name(e) || `Person ${e.nr + 1}`, kind: `Kind: ${name(e) || e.nr + 1}`, vine: 'Amazon Vine' }[e.fuer];
+    gruppen.set(g, [...(gruppen.get(g) || []), e]);
+  }
+  return el('section', { className: 'gruppe', id: 'vorschau' }, el('h2', {}, `Erkannt: Steuererklärung ${r.jahr}`),
+    el('p', {}, `Vergleiche die Werte mit deinem PDF. Entferne das Häkchen bei allem, was nicht übernommen werden soll. Angehakte Werte ersetzen deine Eingaben für ${r.jahr}.`),
+    ...r.hinweise.map((h) => el('p', { className: 'hinweis' }, h)),
+    ...[...gruppen].flatMap(([g, l]) => [el('h3', {}, g), el('table', { className: 'elster' }, el('tbody', {}, l.map((e) => {
+      const vorher = text(e, bisher(alt, e, r.eintraege)), neu = text(e, e.wert), label = def(e).label;
+      return el('tr', {}, el('td', {}, el('input', { type: 'checkbox', checked: !aus.has(e), 'aria-label': `${label} übernehmen`, onchange: (x) => { if (x.target.checked) aus.delete(e); else aus.add(e); } })),
+        el('th', { scope: 'row' }, label, vorher !== '–' && vorher !== neu ? el('small', { className: 'leise' }, ` bisher ${vorher}`) : null), el('td', {}, neu));
+    })))]),
+    r.rest.length ? el('div', {}, el('h3', {}, 'Nicht übernommen'), el('p', { className: 'leise' }, 'Dafür gibt es kein passendes Feld. Prüfe, ob du etwas davon selbst eintragen willst.'),
+      el('table', {}, el('tbody', {}, r.rest.map((x) => el('tr', {}, el('th', { scope: 'row' }, `${x.wo}: ${x.label}`), el('td', {}, x.wert)))))) : null,
+    el('div', { className: 'reihe' }, knopf(`In ${r.jahr} übernehmen`, () => {
+      daten.faelle[r.jahr] = uebernimmEintraege(alt, r.eintraege.filter((e) => !aus.has(e)), r.eintraege);
+      daten.jahr = r.jahr; einlesung = null; speichere(); gehe('ergebnis');
+    }), knopf('Verwerfen', () => { einlesung = null; zeichne(); }, 'zwei')));
+}
+
 function seiteDaten() {
   const frage = (titel, text, zweimal, tun) => {
     const d = $('dialog'), a = el('input', { type: 'password', id: 'pw1', required: true, minLength: zweimal ? 10 : 1 }), b = el('input', { type: 'password', id: 'pw2' });
@@ -280,6 +327,7 @@ function seiteDaten() {
         uebernehmeDaten(neu); await schreibe(); zeichne();
         return 'Deine Daten sind wieder da.';
       }), 'zwei')) : el('p', {}, 'Sicherungen gibt es nur im installierten Programm.'),
+    einleseBereich(),
     andere.length ? el('section', { className: 'gruppe' }, el('h2', {}, 'Stammdaten übernehmen'), el('p', {}, `Ersetzt alle Eingaben für ${f.jahr} durch Namen, Kinder, Arbeitsweg und ähnliche Angaben aus dem gewählten Jahr. Beträge bleiben leer.`),
       andere.map((j) => knopf(`Aus ${j} übernehmen`, () => { const d = $('dialog'); d.replaceChildren(el('h2', {}, `Eingaben für ${f.jahr} ersetzen?`), el('p', {}, 'Das lässt sich nicht rückgängig machen.'), el('div', { className: 'reihe' }, knopf('Ersetzen', () => { daten.faelle[f.jahr] = uebernimm(daten.faelle[j], f.jahr); speichere(); d.close(); gehe('person'); }), knopf('Abbrechen', () => d.close(), 'zwei'))); d.showModal(); }, 'zwei'))) : null];
 }

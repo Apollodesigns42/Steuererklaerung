@@ -1,7 +1,7 @@
 {
   "name": "steuerlotse",
   "productName": "Steuerlotse",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "Einkommensteuererklärung mit persönlich durchgerechneten Tipps",
   "private": true,
   "type": "module",
@@ -9,11 +9,19 @@
   "scripts": {
     "start": "electron .",
     "test": "node --test test/*.test.js",
-    "dist": "electron-packager . Steuerlotse --platform=win32 --arch=x64 --out=dist --overwrite --ignore=^/test --ignore=^/dist"
+    "dist": "electron-packager . Steuerlotse --platform=win32 --arch=x64 --out=dist --overwrite --ignore=^/test --ignore=^/dist --ignore=^/node_modules --ignore=^/vendor.mjs",
+    "vendor": "node vendor.mjs",
+    "prestart": "npm run vendor",
+    "predist": "npm run vendor"
   },
-  "engines": { "node": ">=22.12" },
+  "engines": {
+    "node": ">=22.12"
+  },
   "devDependencies": {
     "@electron/packager": "20.3.1",
-    "electron": "45.8.2"
+    "@tesseract.js-data/deu": "1.0.0",
+    "electron": "45.8.2",
+    "pdfjs-dist": "6.5.438",
+    "tesseract.js": "7.0.0"
   }
 }

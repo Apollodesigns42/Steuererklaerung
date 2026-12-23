@@ -18,6 +18,9 @@ Amazon Vine (Anlage SO oder G), steuerfreie Photovoltaik (gekauft oder gemietet)
 Kinder samt Übertragung des Behinderten-Pauschbetrags, Versicherungen, Riester, Basisrente, Haushalt und Handwerker, energetische Sanierung, Krankheitskosten,
 Behinderung, Pflege, Unterhalt, Geldanlage, Spenden, Soli und Kirchensteuer.
 
+Import: liest das ELSTER-Übertragungsprotokoll einer Einkommensteuererklärung als PDF, auch wenn es nur aus Bildern besteht
+(Texterkennung auf dem eigenen PC). Alle Werte werden vor der Übernahme angezeigt. Verschlüsselte Falldateien anderer Programme gehen nicht.
+
 ## Was es nicht kann
 
 - **Direkt an das Finanzamt senden.** Dafür braucht es die ELSTER-Bibliothek ERiC und eine Hersteller-ID.
@@ -49,4 +52,7 @@ npm run dist    # Windows-Programm nach dist/
 - `src/kern/tipps.js`: Tipps
 - `src/kern/elster.js`: Übertragungsliste
 - `src/kern/felder.js`: Formulare
+- `src/kern/umsatzsteuer.js`: Voranmeldungen und Umsatzsteuererklärung
+- `src/kern/einlesen.js`, `src/ui/pdfleser.js`: PDF-Import
+- `vendor.mjs`: kopiert pdf.js und Tesseract nach `src/vendor/`
 - `src/ui/`: Oberfläche

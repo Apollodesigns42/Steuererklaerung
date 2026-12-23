@@ -21,7 +21,7 @@ for (const s of ['disable-component-update', 'disable-background-networking', 'd
 app.commandLine.appendSwitch('host-resolver-rules', 'MAP * ~NOTFOUND');
 app.commandLine.appendSwitch('no-proxy-server');
 
-protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: true, secure: true } }]);
+protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true } }]);
 
 app.whenReady().then(() => {
   // Nur beim Entwickeln unter Linux ohne Schlüsselbund. Das fertige Windows-Programm nutzt immer DPAPI.
