@@ -1,5 +1,5 @@
 import { PARAMETER } from './parameter.js';
-import { pvFrei } from './betrieb.js';
+import { pvFrei, vineAnsatz } from './betrieb.js';
 import { kindMonate, alterAmJahresende } from './rechner.js';
 const n = (x) => +x || 0;
 
@@ -71,7 +71,8 @@ export function elsterListe(fall, ergebnis) {
       ['Gewinn oder Verlust', b.gewinn], ['Gewerbesteuer-Messbetrag', b.messbetrag], ['Tatsächlich zu zahlende Gewerbesteuer', b.gewerbesteuer],
     ], b.messbetrag ? 'Du musst zusätzlich eine Gewerbesteuererklärung abgeben.' : '');
   }));
-  if (fall.ustStatus === 'regel' && (fall.betriebe.length || n(fall.pvKwp))) blaetter.push({ id: 'ust', titel: `Umsatzsteuererklärung ${fall.jahr}`, zeilen: [], hinweis: 'Zusätzlich nötig, weil du in diesem Jahr in der Regelbesteuerung warst. Du gibst sie in Mein ELSTER als eigenes Formular ab, einschließlich Photovoltaik. Steuerlotse berechnet sie nicht.' });
+  const vineNetto = Math.floor(fall.betriebe.reduce((x, b) => x + vineAnsatz(b), 0) / 1.19);
+  if (fall.ustStatus === 'regel' && (fall.betriebe.length || n(fall.pvKwp))) blaetter.push({ id: 'ust', titel: `Umsatzsteuererklärung ${fall.jahr}`, zeilen: vineNetto ? [{ id: 'ust:vine', name: 'Vine: Umsätze zu 19 %, ohne Umsatzsteuer', wert: vineNetto }, { id: 'ust:vineSteuer', name: 'Vine: Steuer', wert: Math.round(vineNetto * 19) / 100 }] : [], hinweis: 'Eine Erklärung für alle Tätigkeiten zusammen, nicht je Steuernummer. Steckt die Umsatzsteuer im angesetzten Vine-Wert, wird sie herausgerechnet und nicht aufgeschlagen. ' + 'Zusätzlich nötig, weil du in diesem Jahr in der Regelbesteuerung warst. Du gibst sie in Mein ELSTER als eigenes Formular ab, einschließlich Photovoltaik. Steuerlotse berechnet sie nicht.' });
   if (pvFrei(fall)?.frei) blaetter.push({ id: 'pv', titel: 'Photovoltaik', zeilen: [], hinweis: 'Deine Anlage ist einkommensteuerfrei. Sie gehört weder in die Anlage G noch in eine Anlage EÜR.' });
 
   fall.kinder.forEach((k, i) => {

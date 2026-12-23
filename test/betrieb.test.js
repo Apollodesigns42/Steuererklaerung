@@ -162,7 +162,8 @@ test('Gemietete Anlage beim Wechsel: keine Rückzahlung, Miet-Vorsteuer gegen Vi
   const f = fall([b], {}, { ustStatus: 'regel', wPlan: true, pvModell: 'miete', pvKwp: 9, pvDatum: '2022-07-01', pvPreis: 17850, pvUst: '19', pvVorsteuer: true, pvMieteUst: 20, pvEigenUst: 90 });
   const w = wechsel(f, f.betriebe, 0.3);
   assert.equal(w.berichtigungSumme, 0);
-  assert.equal(w.saldo, 300 + 90 - 240);
+  // 30 % der Vine-Umsatzsteuer gehen als fehlender Abzug wieder verloren
+  assert.equal(w.saldo, 300 * 0.7 + 90 - 240);
   const ids = tipps(f, heute).map((t) => t.id);
   assert.ok(ids.includes('pv-miete') && ids.includes('w-vine-neu') && ids.includes('so-anteil-0'));
   assert.ok(!ids.includes('w-kauf') && !ids.includes('w-auftraege'));
@@ -201,4 +202,10 @@ test('Besonderes Kirchgeld nur in glaubensverschiedener Ehe und nur, wenn höher
   assert.equal(k(false, true, 1), k(false, true, 0));
   assert.equal(k(true, true, 5000), k(true, true, 0));
   assert.equal(k(false, false, 5000), k(false, false, 0));
+});
+
+test('Umsatzsteuer auf Vine wird herausgerechnet, nicht aufgeschlagen', () => {
+  const f = fall([betrieb({ art: 'vine', vineAnteil: 60, vineWert: 5000 })], {}, { ustStatus: 'regel' });
+  const z = elsterListe(f, rechne(f)).find((b) => b.id === 'ust').zeilen;
+  assert.deepEqual(z.map((x) => x.wert), [2521, 478.99]);
 });

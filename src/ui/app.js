@@ -1,6 +1,6 @@
 import { JAHRE } from '../kern/parameter.js';
 import { rechne } from '../kern/rechner.js';
-import { tipps, euro, erwarteteTage } from '../kern/tipps.js';
+import { tipps, grenzsteuer, euro, erwarteteTage } from '../kern/tipps.js';
 import { elsterListe } from '../kern/elster.js';
 import { wechsel } from '../kern/betrieb.js';
 import { SEITEN, ANLAGE, neuerFall, neuesKind, neuerBetrieb, neueAnlage, uebernimm, vervollstaendige } from '../kern/felder.js';
@@ -143,7 +143,7 @@ function formular(s) {
 }
 
 function wechselTabelle() {
-  const f = fall(), w = wechsel(f, f.betriebe, 0);
+  const f = fall(), w = wechsel(f, f.betriebe, grenzsteuer(f));
   const z = (a, b, s) => (b || s) && el('tr', { className: s ? 'summe' : '' }, el('th', { scope: 'row' }, a), el('td', {}, euro(b)));
   return el('section', { className: 'gruppe', id: 'wtab' }, el('h2', {}, `${w.zuKlein ? 'Regelbesteuerung → Kleinunternehmer' : 'Kleinunternehmer → Regelbesteuerung'} zum 1.1.${w.start}`), el('table', {}, el('tbody', {},
     z(`Umsatz ${f.jahr} ohne Vine-Produkte (Grenze 25.000 €)`, w.umsatz), w.vine ? z('Umsatz mit angesetzten Vine-Produkten', w.umsatzMitVine) : null,
@@ -152,6 +152,7 @@ function wechselTabelle() {
     w.zuKlein ? z('Pro Jahr: entfallende Vorsteuer aus laufenden Kosten', -w.vorsteuerLaufend) : z('Pro Jahr: Vorsteuer aus laufenden Kosten', w.vorsteuerLaufend),
     w.zuKlein ? z('Pro Jahr: gesparte Umsatzsteuer bei gleichen Preisen', w.ustPrivat) : z('Pro Jahr: Umsatzsteuer, die du bei gleichen Preisen selbst trägst', -w.ustPrivat),
     w.vineUst ? z(w.zuKlein ? 'Pro Jahr: gesparte Umsatzsteuer auf Vine' : 'Pro Jahr: Umsatzsteuer auf Vine', w.zuKlein ? w.vineUst : -w.vineUst) : null,
+    w.vineSteuer ? z(w.zuKlein ? 'Pro Jahr: mehr Einkommensteuer, weil dieser Abzug fehlt' : 'Pro Jahr: weniger Einkommensteuer durch diesen Abzug', w.zuKlein ? -w.vineSteuer : w.vineSteuer) : null,
     w.eigenUst ? z('Pro Jahr: gesparte Umsatzsteuer auf Eigenverbrauch', w.eigenUst) : null,
     w.mietVorsteuer ? z(w.zuKlein ? 'Pro Jahr: entfallende Vorsteuer aus der Anlagenmiete' : 'Pro Jahr: Vorsteuer aus der Anlagenmiete', w.zuKlein ? -w.mietVorsteuer : w.mietVorsteuer) : null,
     z('Pro Jahr unterm Strich', w.saldo, true), w.vineOffen ? z(w.zuKlein ? `Nur noch ${f.jahr}: mögliches Risiko durch Vine` : 'Pro Jahr: mögliches Risiko durch Vine', -w.vineRisiko) : null)),

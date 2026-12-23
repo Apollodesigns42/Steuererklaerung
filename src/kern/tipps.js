@@ -8,6 +8,14 @@ const n = (x) => +x || 0;
 
 export const erwarteteTage = (x) => Math.max(0, Math.round(n(x.wochentage) * 50 - n(x.urlaub) - n(x.krank)));
 
+/** Anteil, der vom nächsten Euro Gewinn an Steuern abgeht (0 bis 1). */
+export function grenzsteuer(fall, basis = rechne(fall)) {
+  if (!fall.betriebe?.length) return 0;
+  const mehr = structuredClone(fall);
+  mehr.betriebe[0].einnahmen = n(mehr.betriebe[0].einnahmen) + 1000;
+  return Math.min(1, Math.max(0, (basis.erstattung - rechne(mehr).erstattung) / 1000));
+}
+
 /**
  * Persönliche Tipps. Jeder Geldbetrag stammt aus einer zweiten Rechnung mit geänderten Eingaben,
  * nie aus einem Durchschnittswert.
@@ -146,7 +154,7 @@ export function tipps(fall, heute = new Date()) {
   const zuordnung = (b) => (fall.verheiratet ? Number(b.person) : 0);
   // Ergebnisse liegen je Person in Eingabereihenfolge vor
   const ergebnisVon = (i) => { const p0 = zuordnung(betriebe[i]); return basis.bescheide.flatMap((b) => b.betriebe)[p0][betriebe.slice(0, i).filter((b) => zuordnung(b) === p0).length]; };
-  const grenzsatz = betriebe.length ? Math.min(1, Math.max(0, -wert((f) => { f.betriebe[0].einnahmen = n(f.betriebe[0].einnahmen) + 1000; }) / 1000)) : 0;
+  const grenzsatz = grenzsteuer(fall, basis);
   betriebe.forEach((b, i) => {
     const e = ergebnisVon(i), name = e.name;
     if (!e.einnahmen && !e.ausgaben) return;
@@ -231,10 +239,10 @@ export function tipps(fall, heute = new Date()) {
     }
     if (jahrLaeuft && w.vineUst) {
       const anteil = n(betriebe.find((b) => b.art === 'vineSo' || (b.art === 'vine' && (n(b.vineUst) || n(b.vineUstAlt)))).vineAnteil);
-      tipp('w-vine-neu', 'frist', 'wechsel', 'Vine: neue Produkte erst im Januar', `Bestellst und bewertest du erst ab 1.1.${J}, fällt keine Umsatzsteuer mehr an. Je 100 € Warenwert sparst du rund ${euro(anteil * 19 / 119)}.`);
+      tipp('w-vine-neu', 'frist', 'wechsel', 'Vine: neue Produkte erst im Januar', `Bestellst und bewertest du erst ab 1.1.${J}, fällt keine Umsatzsteuer mehr an. Je 100 € Warenwert sparst du rund ${euro((anteil * 19 / 119) * (1 - grenzsatz))}.`);
     }
     if (w.saldo) tipp('w-saldo', 'info', 'wechsel', `Der Wechsel ${w.saldo > 0 ? 'bringt' : 'kostet'} dich rund ${euro(Math.abs(w.saldo))} im Jahr`,
-      `${w.vineUst ? `Umsatzsteuer auf Vine: ${euro(w.vineUst)} gespart. ` : ''}${w.eigenUst ? `Umsatzsteuer auf Eigenverbrauch: ${euro(w.eigenUst)} gespart. ` : ''}${w.mietVorsteuer ? `Vorsteuer aus der Anlagenmiete: ${euro(w.mietVorsteuer)} fallen weg. ` : ''}Die Einspeisung ändert nichts, weil der Netzbetreiber die Umsatzsteuer bisher zusätzlich gezahlt hat. Die Voranmeldungen entfallen.`);
+      `${w.vineUst ? `Umsatzsteuer auf Vine: ${euro(w.vineUst)} gespart, dafür fehlt sie als Abzug (${euro(w.vineSteuer)} mehr Einkommensteuer). ` : ''}${w.eigenUst ? `Umsatzsteuer auf Eigenverbrauch: ${euro(w.eigenUst)} gespart. ` : ''}${w.mietVorsteuer ? `Vorsteuer aus der Anlagenmiete: ${euro(w.mietVorsteuer)} fallen weg. ` : ''}Die Einspeisung ändert nichts, weil der Netzbetreiber die Umsatzsteuer bisher zusätzlich gezahlt hat. Die Voranmeldungen entfallen.`);
     if (w.pflicht !== 'nein') tipp('w-grenze', 'pruefen', 'wechsel', 'Umsatzgrenze prüfen', `Kleinunternehmer kannst du ${J} nur sein, wenn dein Umsatz ${fall.jahr} höchstens 25.000 € betrug. Ohne Vine liegst du bei ${euro(w.umsatz)}, mit Vine bei ${euro(w.umsatzMitVine)}.`);
     if (w.berichtigungSumme) tipp('w-15a', 'pruefen', 'wechsel', `Bis zu ${euro(w.berichtigungSumme)} Vorsteuer zurückzahlen`,
       `${w.berichtigung.map((x) => `${x.name}: ${euro(x.betrag)}, noch ${x.rest} Monate`).join('; ')}. Das betrifft Käufe mit mehr als 1.000 € erstatteter Umsatzsteuer, verteilt über den Rest von fünf Jahren. Für ${J} wären es ${euro(w.berichtigungJahr)}. Trotz Kleinunternehmerstatus musst du das dem Finanzamt melden.`);

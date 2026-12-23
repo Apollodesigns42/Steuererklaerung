@@ -135,7 +135,8 @@ export function wechsel(f, betriebe, grenzsteuer) {
     berichtigungJahr: rund(berichtigung.reduce((s, x) => s + x.erstesJahr, 0)),
     kaufVorsteuer: rund(kaufVorsteuer), kaufVorteil: rund(kaufVorsteuer * (1 - grenzsteuer)),
     offeneAuftraege: rund(ustAnteil(f.wOffen) * (1 - grenzsteuer)), ustPrivat: rund(ustPrivat), vorsteuerLaufend: rund(vorsteuerLaufend),
-    mietVorsteuer: rund(mietVorsteuer), eigenUst: rund(eigenUst), vineUst: rund(vineUst),
-    saldo: rund((vorsteuerLaufend + mietVorsteuer - ustPrivat - eigenUst - vineUst) * (zuKlein ? -1 : 1)), vineOffen, vineRisiko: rund(ustAnteil(vineOffen)),
+    mietVorsteuer: rund(mietVorsteuer), eigenUst: rund(eigenUst), vineUst: rund(vineUst), vineSteuer: rund(vineUst * grenzsteuer), // gezahlte Umsatzsteuer mindert den Gewinn
+   
+    saldo: rund((vorsteuerLaufend + mietVorsteuer - ustPrivat - eigenUst - vineUst * (1 - grenzsteuer)) * (zuKlein ? -1 : 1)), vineOffen, vineRisiko: rund(ustAnteil(vineOffen)),
   };
 }
