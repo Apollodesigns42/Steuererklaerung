@@ -13,14 +13,18 @@ durchgerechnet: Steuerlotse berechnet die Steuer mit und ohne die Änderung und 
 ## Was es kann
 
 Lohn (auch für Paare, mit Vergleich gemeinsam/getrennt), Arbeitsweg, Homeoffice, Dienstreisen, Zweitwohnung, Umzug,
-Kinder, Versicherungen, Riester, Basisrente, Haushalt und Handwerker, energetische Sanierung, Krankheitskosten,
+Selbstständigkeit und Gewerbe (Überschussrechnung, Abschreibung, Investitionsabzugsbetrag, Gewerbesteuer),
+Amazon Vine, steuerfreie Photovoltaik, Wechsel vom Kleinunternehmer zur Regelbesteuerung (Planung),
+Kinder samt Übertragung des Behinderten-Pauschbetrags, Versicherungen, Riester, Basisrente, Haushalt und Handwerker, energetische Sanierung, Krankheitskosten,
 Behinderung, Pflege, Unterhalt, Geldanlage, Spenden, Soli und Kirchensteuer.
 
 ## Was es nicht kann
 
 - **Direkt an das Finanzamt senden.** Dafür braucht es die ELSTER-Bibliothek ERiC und eine Hersteller-ID.
   Beides gibt es nur nach Registrierung im [ELSTER-Entwicklerbereich](https://www.elster.de/eportal/infoseite/entwickler).
-- Renten, Pensionen, Vermietung, Selbstständigkeit, Gewerbe, Auslandseinkünfte, Abfindungen, Kapitalverluste.
+- Umsatzsteuer-Voranmeldungen, Umsatzsteuer- und Gewerbesteuererklärung. Die Überschussrechnung gilt nur für Jahre
+  als Kleinunternehmer, für Jahre mit Regelbesteuerung fehlt sie noch.
+- Renten, Pensionen, Vermietung, Auslandseinkünfte, Abfindungen, Kapitalverluste.
 - Altersentlastungsbetrag, gekürzter Vorsorge-Höchstbetrag für Beamte, besonderes Kirchgeld, Kappung der Kirchensteuer.
 
 Die Berechnung ist unverbindlich und ersetzt keine Steuerberatung.
@@ -41,6 +45,7 @@ npm run dist    # Windows-Programm nach dist/
 
 - `src/kern/parameter.js`: Steuerwerte je Jahr
 - `src/kern/rechner.js`: Steuerberechnung
+- `src/kern/betrieb.js`: Selbstständigkeit, Photovoltaik, Umsatzsteuer-Wechsel
 - `src/kern/tipps.js`: Tipps
 - `src/kern/elster.js`: Übertragungsliste
 - `src/kern/felder.js`: Formulare

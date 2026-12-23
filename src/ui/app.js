@@ -2,7 +2,8 @@ import { JAHRE } from '../kern/parameter.js';
 import { rechne } from '../kern/rechner.js';
 import { tipps, euro, erwarteteTage } from '../kern/tipps.js';
 import { elsterListe } from '../kern/elster.js';
-import { SEITEN, neuerFall, neuesKind, uebernimm, vervollstaendige } from '../kern/felder.js';
+import { wechsel } from '../kern/betrieb.js';
+import { SEITEN, ANLAGE, neuerFall, neuesKind, neuerBetrieb, neueAnlage, uebernimm, vervollstaendige } from '../kern/felder.js';
 import { zahl, zeige } from './format.js';
 
 const $ = (id) => document.getElementById(id);
@@ -20,7 +21,7 @@ function el(tag, attr = {}, ...kinder) {
 const knopf = (text, onclick, klasse = '') => el('button', { type: 'button', className: `knopf ${klasse}`, onclick }, text);
 
 const ENDE = [{ id: 'tipps', titel: 'Alle Tipps' }, { id: 'ergebnis', titel: 'Ergebnis' }, { id: 'elster', titel: 'An ELSTER übertragen' }, { id: 'daten', titel: 'Datensicherung' }];
-let daten = { jahr: 2025, faelle: { 2025: neuerFall(2025) } };
+let daten = { jahr: 2026, faelle: { 2026: neuerFall(2026) } };
 let seite = 'person', laufend, geladen = false;
 const fall = () => daten.faelle[daten.jahr];
 
@@ -49,24 +50,25 @@ function melde(titel, text) {
 function aktualisiere() {
   const f = fall();
   laufend = { r: rechne(f), t: tipps(f) };
-  const leer = !f.personen.slice(0, f.verheiratet ? 2 : 1).some((x) => x.brutto);
+  const leer = !f.personen.slice(0, f.verheiratet ? 2 : 1).some((x) => x.brutto) && !laufend.r.bescheide.some((b) => b.betriebe.flat().some((x) => x.einnahmen));
   const e = laufend.r.erstattung;
-  $('stand').replaceChildren(...(leer ? [el('small', {}, 'Trage deinen Lohn ein, dann siehst du hier dein Ergebnis.')]
+  $('stand').replaceChildren(...(leer ? [el('small', {}, 'Trage Lohn oder Selbstständigkeit ein, dann siehst du hier dein Ergebnis.')]
     : [el('small', {}, e >= 0 ? 'Voraussichtliche Erstattung' : 'Voraussichtliche Nachzahlung'), euro(Math.abs(e))]));
-  const offen = laufend.t.filter((t) => ['geld', 'pruefen'].includes(t.art) && !f.ausgeblendet[t.id]);
+  const offen = laufend.t.filter((t) => ['frist', 'geld', 'pruefen'].includes(t.art) && !f.ausgeblendet[t.id]);
   const punkt = (s) => el('button', { type: 'button', 'aria-current': s.id === seite ? 'page' : null, onclick: () => gehe(s.id) }, s.titel,
     s.id === 'tipps' && offen.length ? el('span', {}, String(offen.length)) : null);
   $('nav').replaceChildren(...SEITEN.map(punkt), el('hr'), ...ENDE.map(punkt));
   $('jahr').replaceChildren(...JAHRE.map((j) => el('option', { value: j, selected: j === daten.jahr }, String(j))));
   const hier = SEITEN.some((s) => s.id === seite) ? laufend.t.filter((t) => t.seite === seite && !f.ausgeblendet[t.id]) : [];
+  $('wtab')?.replaceWith(wechselTabelle());
   $('rand').replaceChildren(...(SEITEN.some((s) => s.id === seite) ? [el('h2', {}, 'Für dich'),
-    ...(hier.length ? hier.map((t) => karte(t, false)) : [el('p', { className: 'leise' }, leer ? 'Tipps erscheinen, sobald dein Lohn eingetragen ist.' : 'Hier ist gerade nichts zu holen.')])] : []));
+    ...(hier.length ? hier.map((t) => karte(t, false)) : [el('p', { className: 'leise' }, leer ? 'Tipps erscheinen, sobald Lohn oder Selbstständigkeit eingetragen sind.' : 'Hier ist gerade nichts zu holen.')])] : []));
 }
 
 function karte(t, mitSprung) {
   const f = fall(), weg = f.ausgeblendet[t.id];
   return el('article', { className: `tipp ${t.art}` },
-    el('div', { className: 'kopf' }, el('h3', {}, t.titel), t.art === 'geld' && t.wert > 0 ? el('span', { className: 'plus' }, `+${euro(t.wert)}`) : null),
+    el('div', { className: 'kopf' }, el('h3', {}, t.titel), ['geld', 'frist'].includes(t.art) && t.wert > 0 ? el('span', { className: 'plus' }, `+${euro(t.wert)}`) : null),
     el('p', {}, t.text),
     el('div', { className: 'fuss' }, mitSprung ? knopf('Zur Eingabe', () => gehe(t.seite), 'zwei klein') : null,
       knopf(weg ? 'Wieder zeigen' : 'Trifft nicht zu', () => { if (weg) delete f.ausgeblendet[t.id]; else f.ausgeblendet[t.id] = true; speichere(); zeichne(); }, 'zwei klein')));
@@ -114,26 +116,49 @@ function formular(s) {
       const extra = g.titel === 'Arbeitstage' ? el('p', { className: 'leise' }, `Aus Wochentagen, Urlaub und Fehltagen ergeben sich rund ${erwarteteTage(x)} Arbeitstage.`) : null;
       teile.push(block([name, g.titel].filter(Boolean).join(': '), g.zu, x, g.felder, extra));
     });
-    else {
+    else if (g.fuer === 'betrieb') {
+      f.betriebe.forEach((x, i) => {
+        const anlagen = el('div', {}, el('h3', {}, 'Anschaffungen'), el('p', { className: 'leise' }, 'Geräte, Möbel und Computer, auch aus Vorjahren. Bis 800 € netto zählen sie sofort voll.'),
+          x.anlagen.map((a, j) => el('fieldset', {}, el('legend', {}, a.name || `Anschaffung ${j + 1}`), ANLAGE.map((d) => feld(a, d, zeichne)),
+            knopf('Anschaffung entfernen', () => { x.anlagen.splice(j, 1); speichere(); zeichne(); }, 'zwei klein'))),
+          el('div', { className: 'reihe' }, knopf('Anschaffung hinzufügen', () => { x.anlagen.push(neueAnlage()); speichere(); zeichne(); }, 'zwei'),
+            knopf('Tätigkeit entfernen', () => { f.betriebe.splice(i, 1); f.ausgeblendet = {}; speichere(); zeichne(); }, 'zwei')));
+        teile.push(block(x.name || `Tätigkeit ${i + 1}`, false, x, g.felder, anlagen));
+      });
+      const neu = (art, name) => () => { f.betriebe.push({ ...neuerBetrieb(), art, name }); speichere(); zeichne(); };
+      teile.push(el('div', { className: 'reihe' }, knopf('Tätigkeit hinzufügen', neu('frei', '')), knopf('Amazon Vine hinzufügen', neu('vine', 'Amazon Vine'), 'zwei')));
+    } else {
       f.kinder.forEach((k, i) => teile.push(block(k.name || `Kind ${i + 1}`, false, k, g.felder,
         knopf('Kind entfernen', () => { f.kinder.splice(i, 1); f.ausgeblendet = {}; speichere(); zeichne(); }, 'zwei klein'))));
       if (!f.kinder.length) teile.push(el('p', {}, 'Noch kein Kind eingetragen.'));
       teile.push(knopf('Kind hinzufügen', () => { f.kinder.push(neuesKind()); speichere(); zeichne(); }));
     }
   }
+  if (s.id === 'wechsel' && f.wPlan) teile.push(wechselTabelle());
   const i = SEITEN.indexOf(s);
   const weiter = SEITEN[i + 1] || ENDE[0];
   teile.push(el('div', { className: 'reihe' }, i ? knopf('Zurück', () => gehe(SEITEN[i - 1].id), 'zwei') : null, knopf(`Weiter: ${weiter.titel}`, () => gehe(weiter.id))));
   return teile;
 }
 
+function wechselTabelle() {
+  const f = fall(), w = wechsel(f, f.betriebe, 0);
+  const z = (a, b, s) => el('tr', { className: s ? 'summe' : '' }, el('th', { scope: 'row' }, a), el('td', {}, euro(b)));
+  return el('section', { className: 'gruppe', id: 'wtab' }, el('h2', {}, `Dein Wechsel zum 1.1.${w.start}`), el('table', {}, el('tbody', {},
+    z(`Umsatz ${f.jahr} ohne Vine-Produkte (Grenze 25.000 €)`, w.umsatz), w.vine ? z('Umsatz mit Vine-Produkten', w.umsatzMitVine) : null,
+    z('Einmalig: Vorsteuer aus deinen geplanten Käufen', w.kaufVorsteuer), z('Einmalig: Vorsteuer aus früheren Käufen, bis zu', w.berichtigungSumme),
+    z('Pro Jahr: Vorsteuer aus laufenden Kosten', w.vorsteuerLaufend), z('Pro Jahr: Umsatzsteuer, die du bei gleichen Preisen selbst trägst', -w.ustPrivat),
+    z('Pro Jahr unterm Strich, ohne Vine', w.saldo, true), w.vine ? z('Pro Jahr: mögliches Risiko durch Vine', -w.vineRisiko) : null)),
+  el('p', { className: 'leise' }, 'Bei Geschäftskunden, die selbst Vorsteuer abziehen, kommt die Umsatzsteuer auf deinen Preis obendrauf und kostet dich nichts.'));
+}
+
 // ---------- Auswertungen ----------
 function seiteTipps() {
   const f = fall(), t = laufend.t.filter((x) => !f.ausgeblendet[x.id]), aus = laufend.t.filter((x) => f.ausgeblendet[x.id]);
-  const gruppen = [['pruefen', 'Zuerst prüfen'], ['geld', 'Hier liegt noch Geld'], ['info', 'Gut zu wissen'], ['plan', 'Für die Zukunft'], ['egal', 'Das kannst du dir sparen']];
+  const gruppen = [['frist', `Bis zum 31. Dezember ${f.jahr}`], ['pruefen', 'Zuerst prüfen'], ['geld', 'Hier liegt noch Geld'], ['info', 'Gut zu wissen'], ['plan', 'Für die Zukunft'], ['egal', 'Das kannst du dir sparen']];
   return [el('h1', {}, 'Deine Tipps'),
     el('p', { className: 'leise' }, 'Jeder Betrag ist mit deinen Zahlen durchgerechnet. Die Beträge lassen sich nicht einfach addieren, weil sie sich gegenseitig beeinflussen. Trage nur ein, was du wirklich bezahlt hast.'),
-    ...(laufend.t.length ? [] : [el('p', {}, 'Noch keine Tipps. Trage zuerst deinen Lohn ein.'), knopf('Zum Lohn', () => gehe('lohn'))]),
+    ...(laufend.t.length ? [] : [el('p', {}, 'Noch keine Tipps. Trage zuerst Lohn oder Selbstständigkeit ein.'), knopf('Zum Lohn', () => gehe('lohn'))]),
     ...gruppen.flatMap(([art, titel]) => { const l = t.filter((x) => x.art === art); return l.length ? [el('h2', {}, titel), ...l.map((x) => karte(x, true))] : []; }),
     aus.length ? el('details', { className: 'gruppe' }, el('summary', {}, `Ausgeblendet (${aus.length})`), aus.map((x) => karte(x, true))) : null];
 }
@@ -147,8 +172,9 @@ function seiteErgebnis() {
     el('p', { className: 'leise' }, 'Unverbindliche Berechnung. Maßgeblich ist der Steuerbescheid des Finanzamts.'),
     ...r.bescheide.map((b, i) => el('section', { className: 'gruppe' },
       el('h2', {}, r.art === 'einzel' ? `Bescheid für ${f.personen[i].name || `Person ${i + 1}`}` : 'So kommt es zustande'),
-      tab([...b.wk.map((w, j) => [`Bruttoarbeitslohn${b.wk.length > 1 ? ` ${f.personen[j].name || `Person ${j + 1}`}` : ''}`, b.einkuenfte[j] + w.abzug]),
-        ...b.wk.map((w) => [w.ueberPauschale ? 'Werbungskosten' : 'Werbungskosten (Pauschale)', -w.abzug]),
+      tab([...b.wk.map((w, j) => zeile(`Bruttoarbeitslohn${b.wk.length > 1 ? ` ${f.personen[j].name || `Person ${j + 1}`}` : ''}`, b.einkuenfte[j] + w.abzug)),
+        ...b.wk.map((w) => zeile(w.ueberPauschale ? 'Werbungskosten' : 'Werbungskosten (Pauschale)', -w.abzug)),
+        ...b.betriebe.flat().map((x) => [`${x.gewinn < 0 ? 'Verlust' : 'Gewinn'} ${x.name}`, x.gewinn]), zeile('Freibetrag für kleine Nebeneinkünfte', -b.haerte),
         b.guenstiger ? zeile('Kapitalerträge', b.kapital) : null, zeile('Entlastungsbetrag für Alleinerziehende', -b.alleinerziehend),
         zeile('Altersvorsorge', -b.vorsorge.alter), zeile('Übrige Versicherungen', -b.vorsorge.sonstige), zeile('Kirchensteuer, Spenden, Kinderbetreuung u. a.', -b.uebrigeSa),
         zeile('Riester-Beiträge', -(b.sonderausgaben - b.vorsorge.alter - b.vorsorge.sonstige - b.uebrigeSa)),
@@ -156,6 +182,7 @@ function seiteErgebnis() {
         zeile('Ersparnis durch Steuerermäßigungen', -(b.ermaessigung - b.ermaessigungVerfallen)),
         [b.mitFreibetrag ? 'Einkommensteuer (mit Kinderfreibetrag, zuzüglich Kindergeld)' : 'Einkommensteuer', b.est], zeile('Solidaritätszuschlag', b.soli), zeile('Kirchensteuer', b.kirchensteuer), zeile('Steuer auf Kapitalerträge', b.kapitalSteuer),
         ['Bereits gezahlt', -b.gezahlt], [b.erstattung >= 0 ? 'Erstattung' : 'Nachzahlung', Math.abs(b.erstattung), true]]))),
+    r.bescheide.some((b) => b.gewerbesteuer) ? el('p', {}, `Zusätzlich fallen ${euro(r.bescheide.reduce((s, b) => s + b.gewerbesteuer, 0))} Gewerbesteuer an, zahlbar an die Gemeinde.`) : null,
     window.lotse ? knopf('Als PDF speichern', async () => { try { await window.lotse.pdf(); } catch (e) { melde('PDF nicht gespeichert', e.message); } }, 'zwei') : null];
 }
 

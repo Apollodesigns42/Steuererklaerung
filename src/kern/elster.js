@@ -1,4 +1,5 @@
 import { PARAMETER } from './parameter.js';
+import { pvFrei } from './betrieb.js';
 import { kindMonate, alterAmJahresende } from './rechner.js';
 const n = (x) => +x || 0;
 
@@ -56,6 +57,17 @@ export function elsterListe(fall, ergebnis) {
     ], 'Übernimm die Aufteilung nach Aktiengewinnen und den genutzten Sparerpauschbetrag aus der Steuerbescheinigung.');
   });
 
+  ergebnis.bescheide.flatMap((b) => b.betriebe).forEach((l, i) => l.forEach((b, j) => {
+    const id = `eur${i}-${j}`;
+    blatt(id, `Anlage EÜR: ${b.name}${wer(i)}`, [
+      ...b.ein.map((x) => [x.name, x.betrag]), ...b.aus.map((x) => [x.name, x.betrag]), ['Gewinn oder Verlust', b.gewinn],
+    ], `Als Kleinunternehmer trägst du Einnahmen bei „Betriebseinnahmen als umsatzsteuerlicher Kleinunternehmer“ ein, Ausgaben brutto.${fall.betriebe.length ? ' Anschaffungen über 800 € netto gehören zusätzlich in die Anlage AVEÜR.' : ''}`);
+    blatt(`gs${i}-${j}`, `${b.gewerblich ? 'Anlage G' : 'Anlage S'}: ${b.name}${wer(i)}`, [
+      ['Gewinn oder Verlust', b.gewinn], ['Gewerbesteuer-Messbetrag', b.messbetrag], ['Tatsächlich zu zahlende Gewerbesteuer', b.gewerbesteuer],
+    ], b.messbetrag ? 'Du musst zusätzlich eine Gewerbesteuererklärung abgeben.' : '');
+  }));
+  if (pvFrei(fall)?.frei) blaetter.push({ id: 'pv', titel: 'Photovoltaik', zeilen: [], hinweis: 'Deine Anlage ist einkommensteuerfrei. Sie gehört weder in die Anlage G noch in eine Anlage EÜR.' });
+
   fall.kinder.forEach((k, i) => {
     const monate = kindMonate(k, fall.jahr);
     if (!monate) return;
@@ -64,7 +76,8 @@ export function elsterListe(fall, ergebnis) {
       ['Anspruch auf Kindergeld im Jahr', p.kindergeld * monate * (fall.verheiratet || k.vollerFreibetrag ? 1 : 0.5)],
       ['Über 18: in Ausbildung', !!k.inAusbildung && alterAmJahresende(k, fall.jahr) >= 18], ['Auswärtige Unterbringung', k.inAusbildung && k.auswaerts],
       ['Alleinerziehend: Entlastungsbetrag', !fall.verheiratet && fall.alleinerziehend],
-      ['Kinderbetreuungskosten (gesamt)', n(k.betreuung)], ['Schulgeld (gesamt)', n(k.schulgeld)],
+      ['Kinderbetreuungskosten (gesamt)', n(k.betreuung)], ['Steuerfreier Ersatz für Kinderbetreuung', n(k.betreuungZuschuss)], ['Schulgeld (gesamt)', n(k.schulgeld)],
+      ['Übertragung des Behinderten-Pauschbetrags beantragt', n(k.gdb) > 0 || k.hilflos], ['Grad der Behinderung des Kindes', n(k.gdb), Z], ['Kind ist blind oder hilflos', k.hilflos],
     ], 'ELSTER braucht zusätzlich die Steuer-ID des Kindes und Angaben zum anderen Elternteil.');
   });
 

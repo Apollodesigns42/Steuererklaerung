@@ -8,7 +8,7 @@ const gemeinsam = {
   umzugBerechtigter: 964, umzugWeitere: 643,
   sparerPauschbetrag: 1000,
   sonderausgabenPauschbetrag: 36,
-  sonstigeVorsorgeMax: 1900,
+  sonstigeVorsorgeMax: 1900, sonstigeVorsorgeSelbst: 2800,
   betreuungSatz: 0.8, betreuungMax: 4800,
   schulgeldSatz: 0.3, schulgeldMax: 5000,
   erstausbildungMax: 6000,

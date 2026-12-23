@@ -38,6 +38,8 @@ input[inputmode] { text-align: right; font-variant-numeric: tabular-nums; }
 .reihe { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin: 16px 0; }
 .tipp { background: var(--flaeche); border: 1px solid var(--linie); border-radius: 8px; padding: 14px 16px; margin-bottom: 12px; }
 .tipp p { margin: 0; } .tipp .fuss { display: flex; gap: 8px; margin-top: 10px; }
+.tipp.frist { border: 2px solid var(--akzent); background: var(--zart); }
+fieldset { border: 1px solid var(--linie); border-radius: 6px; margin: 12px 0; padding: 6px 14px 14px; } legend { font-weight: 650; padding: 0 6px; }
 .tipp.pruefen { background: var(--warnzart); border-color: var(--warn); }
 .tipp .kopf { display: flex; gap: 12px; justify-content: space-between; align-items: baseline; }
 .plus { color: var(--akzent); font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; }

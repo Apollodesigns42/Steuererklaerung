@@ -23,7 +23,7 @@ export const SEITEN = [
       b('beamter', 'Beamtin, Beamter oder Soldat:in', '', S),
       w('gdb', 'Grad der Behinderung', [0, 20, 30, 40, 50, 60, 70, 80, 90, 100].map((g) => [String(g), g ? String(g) : 'keiner']), '', S),
       b('hilflos', 'Merkzeichen H, Bl, TBl oder Pflegegrad 4/5', '', S),
-      b('andereEinkuenfte', 'Ich habe auch Rente, Mieteinnahmen, Selbstständigkeit, Gewerbe oder Auslandseinkünfte'),
+      b('andereEinkuenfte', 'Ich habe auch Rente, Mieteinnahmen oder Auslandseinkünfte'),
     ] },
   ] },
   { id: 'lohn', titel: 'Lohn', text: 'Die Zahlen stehen auf deiner Lohnsteuerbescheinigung. Hattest du mehrere, trage die Summe ein.', gruppen: [
@@ -38,7 +38,7 @@ export const SEITEN = [
       e('pv', 'Pflegeversicherung', 'Zeile 26'),
       e('av', 'Arbeitslosenversicherung', 'Zeile 27'),
       b('kvOhneKrankengeld', 'Privat oder ohne Krankengeldanspruch versichert', '', S),
-      e('lohnersatz', 'Eltern-, Arbeitslosen-, Kranken- oder Kurzarbeitergeld', 'Steuerfrei, erhöht aber deinen Steuersatz.'),
+      e('lohnersatz', 'Eltern-, Kinderkranken-, Kranken-, Arbeitslosen- oder Kurzarbeitergeld', 'Steuerfrei, erhöht aber deinen Steuersatz.'),
     ] },
     { fuer: 'fall', felder: [e('vorauszahlungen', 'Geleistete Einkommensteuer-Vorauszahlungen')] },
   ] },
@@ -81,6 +81,42 @@ export const SEITEN = [
       e('umzugKosten', 'Umzugskosten', 'Spedition, doppelte Miete, Makler für die Mietwohnung'),
     ] },
   ] },
+  { id: 'betrieb', titel: 'Selbstständigkeit', text: 'Lege jede Tätigkeit einzeln an, zum Beispiel deinen Hauptauftritt und Amazon Vine. Als Kleinunternehmer trägst du alle Beträge brutto ein, so wie sie auf dem Konto standen.', gruppen: [{ fuer: 'betrieb', felder: [
+    { k: 'name', label: 'Bezeichnung', typ: 'text', ...S },
+    w('art', 'Art der Tätigkeit', [['frei', 'Freiberuflich (Anlage S)'], ['gewerbe', 'Gewerbe (Anlage G)'], ['vine', 'Amazon Vine (Anlage G)']], 'Bleib bei der Einordnung, die du in den letzten Jahren erklärt hast.', S),
+    w('person', 'Gehört zu', [['0', 'Person 1'], ['1', 'Person 2']], '', { ...S, wenn: (o, f) => f.verheiratet }),
+    e('einnahmen', 'Einnahmen', 'Zahlungseingänge im Steuerjahr. Ohne Photovoltaik und ohne Vine-Produkte.'),
+    e('vineWert', 'Wert aller erhaltenen Vine-Produkte', 'Jahressumme laut Amazon-Steuerübersicht im Vine-Konto.', { wenn: (o) => o.art === 'vine' }),
+    e('vineBetrieblich', 'Davon betrieblich genutzt', 'Zum Beispiel ein Mikrofon oder Licht für deine Arbeit. Wert laut Amazon.', { wenn: (o) => o.art === 'vine' }),
+    e('vineVerkauft', 'Davon verkauft', 'Wert laut Amazon', { wenn: (o) => o.art === 'vine' }),
+    e('vineErloes', 'Verkaufserlöse dafür', '', { wenn: (o) => o.art === 'vine' }),
+    e('vineEntnahme', 'Abweichender Wert der privat behaltenen Produkte', 'Leer lassen, um den vollen Amazon-Wert anzusetzen. Ein niedrigerer Wert braucht Belege.', { wenn: (o) => o.art === 'vine' }),
+    e('waren', 'Waren und Fremdleistungen'),
+    z('homeofficeTage', 'Homeoffice-Tage für diese Tätigkeit', '6 € am Tag. Tage aus deinem Angestelltenjob hier nicht noch einmal eintragen.'),
+    e('telefon', 'Telefon, Internet, Software', 'Nur der betriebliche Anteil.'),
+    z('km', 'Betrieblich gefahrene km mit dem Privatauto', '0,30 € je Kilometer'),
+    e('fortbildung', 'Fortbildung und Fachliteratur'),
+    e('versicherung', 'Betriebliche Versicherungen und Beiträge', 'z. B. Berufshaftpflicht, IHK, Berufsverband'),
+    e('sonstige', 'Übrige Betriebsausgaben', 'Büro, Porto, Werbung, Kontogebühren, Steuerberatung'),
+    e('iab', 'Investitionsabzugsbetrag', 'Bis zu 50 % der Kosten für bewegliche Anschaffungen der nächsten drei Jahre, die du fast nur betrieblich nutzt.'),
+    z('hebesatz', 'Gewerbesteuer-Hebesatz deiner Gemeinde (%)', 'Zählt erst ab 24.500 € Gewinn.', { ...S, wenn: (o) => o.art !== 'frei' }),
+  ] }] },
+  { id: 'pv', titel: 'Photovoltaik', gruppen: [{ fuer: 'fall', felder: [
+    z('pvKwp', 'Leistung in kWp', 'Laut Marktstammdatenregister. 0 oder leer, wenn du keine Anlage hast.', S),
+    { k: 'pvDatum', label: 'Inbetriebnahme', typ: 'datum', ...S },
+    w('pvHaus', 'Gebäude', [['efh', 'Einfamilienhaus oder Nichtwohngebäude'], ['mehr', 'Mehrere Wohn- oder Gewerbeeinheiten']], '', S),
+    z('pvEinheiten', 'Anzahl der Einheiten', '', { ...S, wenn: (o) => o.pvHaus === 'mehr' }),
+    e('pvEinspeisung', 'Einspeisevergütung im Jahr', 'Laut Abrechnung des Netzbetreibers'),
+    e('pvPreis', 'Kaufpreis brutto', 'Wichtig für den Wechsel zur Regelbesteuerung.', S),
+    w('pvUst', 'Umsatzsteuer auf der Kaufrechnung', [['0', '0 % (üblich seit 2023)'], ['19', '19 %'], ['16', '16 %']], '', S),
+  ] }] },
+  { id: 'wechsel', titel: 'Wechsel zur Regelbesteuerung', text: 'Schätze die Werte rund um den Jahreswechsel. Sie beeinflussen deine Einkommensteuer nicht, nur die Berechnung auf dieser Seite.', gruppen: [{ fuer: 'fall', felder: [
+    b('wPlan', 'Ich wechsle zum 1. Januar des Folgejahres'),
+    e('wKaeufe', 'Geplante betriebliche Käufe rund um den Jahreswechsel, brutto', 'Mit 19 % Umsatzsteuer', { wenn: (o) => o.wPlan }),
+    e('wOffen', 'Aufträge für Privatkunden, die du noch vor Silvester abschließen kannst', '', { wenn: (o) => o.wPlan }),
+    e('wPrivatkunden', 'Jahresumsatz mit Privatkunden und Kleinunternehmern nach dem Wechsel', 'Sie können deine Umsatzsteuer nicht abziehen.', { wenn: (o) => o.wPlan }),
+    e('wKosten', 'Laufende Kosten mit 19 % Umsatzsteuer nach dem Wechsel, brutto im Jahr', '', { wenn: (o) => o.wPlan }),
+  ] }] },
   { id: 'kinder', titel: 'Kinder', gruppen: [{ fuer: 'kind', felder: [
     { k: 'name', label: 'Vorname', typ: 'text', ...S },
     { k: 'geburt', label: 'Geburtsdatum', typ: 'datum', ...S },
@@ -88,6 +124,9 @@ export const SEITEN = [
     b('auswaerts', 'Wohnt für die Ausbildung auswärts', '', { ...S, wenn: (o) => o.inAusbildung }),
     b('vollerFreibetrag', 'Der volle Kinderfreibetrag steht mir zu', 'z. B. weil der andere Elternteil keinen Unterhalt zahlt', { ...S, wenn: (o, f) => !f.verheiratet }),
     e('betreuung', 'Kita, Hort, Tagesmutter, Babysitter', 'Ohne Essensgeld, bezahlt per Überweisung, bis zum 14. Geburtstag.'),
+    e('betreuungZuschuss', 'Steuerfreier Kita-Zuschuss der Arbeitgeber', 'Mindert die abziehbaren Kosten.'),
+    w('gdb', 'Grad der Behinderung', [0, 20, 30, 40, 50, 60, 70, 80, 90, 100].map((g) => [String(g), g ? String(g) : 'keiner']), 'Der Pauschbetrag wird auf euch Eltern übertragen.', S),
+    b('hilflos', 'Merkzeichen H, Bl, TBl oder Pflegegrad 4/5', '', S),
     e('schulgeld', 'Schulgeld für Privatschulen', 'Ohne Unterkunft und Verpflegung.'),
   ] }] },
   { id: 'vorsorge', titel: 'Versicherungen', gruppen: [{ fuer: 'person', felder: [
@@ -108,7 +147,7 @@ export const SEITEN = [
   { id: 'gesundheit', titel: 'Gesundheit und Hilfe', gruppen: [{ fuer: 'fall', felder: [
     e('krankheit', 'Selbst bezahlte Krankheitskosten', 'Zahnersatz, Brille, Zuzahlungen, Physiotherapie, Fahrten zum Arzt'),
     e('krankheitErstattet', 'Davon erstattet'),
-    w('pflegegrad', 'Du pflegst unentgeltlich jemanden mit Pflegegrad', [['0', 'nein'], ['2', '2'], ['3', '3'], ['4', '4'], ['5', '5']]),
+    w('pflegegrad', 'Du pflegst unentgeltlich jemanden mit Pflegegrad, auch das eigene Kind', [['0', 'nein'], ['2', '2'], ['3', '3'], ['4', '4'], ['5', '5']]),
     e('unterhalt', 'Unterhalt an bedürftige Angehörige', 'z. B. Eltern oder Kinder ohne Kindergeldanspruch'),
     z('unterhaltMonate', 'Monate mit Unterhalt'),
     e('unterhaltEinkuenfte', 'Eigene Einkünfte der unterstützten Person'),
@@ -126,6 +165,15 @@ export const SEITEN = [
   ] }] },
 ];
 
+export const ANLAGE = [
+  { k: 'name', label: 'Gegenstand', typ: 'text' }, { k: 'datum', label: 'Gekauft am', typ: 'datum' },
+  e('preis', 'Kaufpreis brutto'), w('ust', 'Umsatzsteuer auf der Rechnung', [['19', '19 %'], ['7', '7 %'], ['0', 'keine']]),
+  z('anteil', 'Betrieblicher Anteil in %'),
+  z('nutzungsdauer', 'Nutzungsdauer in Jahren', 'Computer und Software 1, Kamera 7, Büromöbel 13'),
+  w('methode', 'Abschreibung', [['linear', 'gleichmäßig'], ['degressiv', 'degressiv (am Anfang mehr)']], 'Degressiv geht für bewegliche Gegenstände, gekauft von Juli 2025 bis Dezember 2027.'),
+];
+export const neueAnlage = () => ({ name: '', datum: '', preis: 0, ust: '19', anteil: 100, nutzungsdauer: 1, methode: 'linear' });
+
 const leer = (fuer) => {
   const o = {};
   for (const s of SEITEN) for (const g of s.gruppen) if (g.fuer === fuer) for (const f of g.felder) {
@@ -135,13 +183,15 @@ const leer = (fuer) => {
 };
 export const neuePerson = () => ({ ...leer('person'), wochentage: 5, urlaub: 28, telefonMonate: 12 });
 export const neuesKind = () => leer('kind');
-export const neuerFall = (jahr) => ({ ...leer('fall'), unterhaltMonate: 12, jahr, personen: [neuePerson(), neuePerson()], kinder: [], erledigt: {}, ausgeblendet: {} });
+export const neuerBetrieb = () => ({ ...leer('betrieb'), hebesatz: 400, anlagen: [] });
+export const neuerFall = (jahr) => ({ ...leer('fall'), pvEinheiten: 1, betriebe: [], unterhaltMonate: 12, jahr, personen: [neuePerson(), neuePerson()], kinder: [], erledigt: {}, ausgeblendet: {} });
 
 /** Ergänzt fehlende Felder, damit ältere Dateien nach Updates weiter funktionieren. */
 export const vervollstaendige = (f) => ({
   ...neuerFall(f.jahr), ...f,
   personen: [0, 1].map((i) => ({ ...neuePerson(), ...f.personen?.[i] })),
   kinder: (f.kinder || []).map((k) => ({ ...neuesKind(), ...k })),
+  betriebe: (f.betriebe || []).map((x) => ({ ...neuerBetrieb(), ...x, anlagen: (x.anlagen || []).map((a) => ({ ...neueAnlage(), ...a })) })),
 });
 
 /** Übernimmt nur Stammdaten, keine Beträge. */
@@ -153,5 +203,7 @@ export function uebernimm(alt, jahr) {
   const neu = stamm('fall', alt, neuerFall(jahr));
   neu.personen = alt.personen.map((x) => stamm('person', x, neuePerson()));
   neu.kinder = alt.kinder.map((x) => stamm('kind', x, neuesKind()));
+  // Anschaffungen wandern mit, weil sie über mehrere Jahre abgeschrieben werden.
+  neu.betriebe = (alt.betriebe || []).map((x) => ({ ...stamm('betrieb', x, neuerBetrieb()), anlagen: structuredClone(x.anlagen || []) }));
   return neu;
 }

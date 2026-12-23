@@ -13,6 +13,10 @@ let fenster;
 if (!app.requestSingleInstanceLock()) app.quit();
 app.on('second-instance', () => { if (fenster) { if (fenster.isMinimized()) fenster.restore(); fenster.focus(); } });
 
+app.commandLine.appendSwitch('lang', 'de');
+// Chromium soll im Hintergrund nichts nachladen.
+for (const s of ['disable-component-update', 'disable-background-networking', 'disable-domain-reliability']) app.commandLine.appendSwitch(s);
+
 protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: true, secure: true } }]);
 
 app.whenReady().then(() => {

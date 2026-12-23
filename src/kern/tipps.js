@@ -1,4 +1,5 @@
 import { PARAMETER } from './parameter.js';
+import { pvFrei, wechsel } from './betrieb.js';
 import { rechne, kindMonate, alterAmJahresende, entfernungspauschale } from './rechner.js';
 
 export const euro = (x, stellen = 0) => new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR', minimumFractionDigits: stellen, maximumFractionDigits: stellen }).format(x);
@@ -27,10 +28,12 @@ export function tipps(fall, heute = new Date()) {
   const bescheidVon = (i) => (basis.art === 'einzel' ? basis.bescheide[i] : h);
   const wkVon = (i) => (basis.art === 'einzel' ? basis.bescheide[i].wk[0] : h.wk[i]);
 
-  if (!P.some((x) => n(x.brutto))) return liste;
+  const betriebe = (fall.betriebe || []);
+  const ergebnisse = basis.bescheide.flatMap((b) => b.betriebe).flat();
+  if (!P.some((x) => n(x.brutto)) && !ergebnisse.some((b) => b.einnahmen) && !n(fall.pvKwp)) return liste;
 
   if (P.some((x) => x.andereEinkuenfte)) tipp('umfang', 'pruefen', 'person', 'Das Ergebnis ist unvollständig',
-    'Renten, Vermietung, Selbstständigkeit, Gewerbe und Auslandseinkünfte kann Steuerlotse noch nicht berechnen. Nutze die Werte hier nur für die übrigen Teile.');
+    'Renten, Vermietung und Auslandseinkünfte kann Steuerlotse noch nicht berechnen. Nutze die Werte hier nur für die übrigen Teile.');
 
   // ---------- Arbeit ----------
   P.forEach((x, i) => {
@@ -40,7 +43,13 @@ export function tipps(fall, heute = new Date()) {
 
     if (belegt > tage + 5) tipp(`tage-viel-${i}`, 'pruefen', 'arbeit', `${vor(i)}${belegt} Arbeitstage sind mehr als plausibel`,
       `Bei ${x.wochentage} Tagen pro Woche, ${n(x.urlaub)} Urlaubs- und ${n(x.krank)} Fehltagen bleiben rund ${tage} Arbeitstage. Eingetragen sind ${n(x.wegTage)} Fahrtage und ${n(x.homeofficeTage)} Tage im Homeoffice. Das Finanzamt fragt hier gern nach.`);
-    else if (offen >= 10) {
+    else if (!belegt && !n(x.wegKm) && tage) {
+      let ab = 1;
+      while (ab < 200 && entfernungspauschale(ab, tage, p) <= wk.pausch - wk.imVergleich) ab++;
+      const v = wert((f) => { Object.assign(f.personen[i], { wegKm: ab + 10, wegTage: tage, wegAuto: true }); });
+      if (v >= 1) tipp(`weg-${i}`, 'geld', 'arbeit', `${vor(i)}Arbeitsweg ab ${ab} km eintragen`,
+        `Fährst du an allen rund ${tage} Arbeitstagen, liegst du ab ${ab} km einfacher Strecke über der Pauschale. Bei ${ab + 10} km wären es ${euro(v)}. Homeoffice und andere Ausgaben für den Job senken diese Schwelle.`, v);
+    } else if (offen >= 10) {
       const hoWert = wert((f) => { f.personen[i].homeofficeTage = n(x.homeofficeTage) + offen; });
       const wegWert = n(x.wegKm) ? wert((f) => { f.personen[i].wegTage = n(x.wegTage) + offen; }) : 0;
       const teile = [];
@@ -131,6 +140,83 @@ export function tipps(fall, heute = new Date()) {
     }
   });
 
+  // ---------- Selbstständigkeit ----------
+  const tagHeute = `${heute.getFullYear()}-${String(heute.getMonth() + 1).padStart(2, '0')}-${String(heute.getDate()).padStart(2, '0')}`;
+  const jahrLaeuft = tagHeute <= `${fall.jahr}-12-31`;
+  const zuordnung = (b) => (fall.verheiratet ? Number(b.person) : 0);
+  // Ergebnisse liegen je Person in Eingabereihenfolge vor
+  const ergebnisVon = (i) => { const p0 = zuordnung(betriebe[i]); return basis.bescheide.flatMap((b) => b.betriebe)[p0][betriebe.slice(0, i).filter((b) => zuordnung(b) === p0).length]; };
+  const grenzsatz = betriebe.length ? Math.min(1, Math.max(0, -wert((f) => { f.betriebe[0].einnahmen = n(f.betriebe[0].einnahmen) + 1000; }) / 1000)) : 0;
+  betriebe.forEach((b, i) => {
+    const e = ergebnisVon(i), name = e.name;
+    if (!e.einnahmen && !e.ausgaben) return;
+    const probe = wert((f) => { f.betriebe[i].sonstige = n(b.sonstige) + 100; });
+    const leerFelder = [['telefon', 'Telefon und Internet'], ['km', 'Fahrten'], ['fortbildung', 'Fortbildung'], ['versicherung', 'Versicherungen']].filter(([k]) => !n(b[k])).map(([, t]) => t);
+    if (probe >= 1 && leerFelder.length) tipp(`ba-${i}`, 'geld', 'betrieb', `${name}: Je 100 € Ausgaben ${euro(probe)} zurück`,
+      `Hier zählt jeder Euro, es gibt keine Pauschale wie beim Lohn. Noch leer: ${leerFelder.join(', ')}. Bei gemischter Nutzung nur den betrieblichen Anteil.`, probe);
+    if (!n(b.homeofficeTage)) {
+      const v = wert((f) => { f.betriebe[i].homeofficeTage = 50; });
+      if (v >= 1) tipp(`ba-ho-${i}`, 'geld', 'betrieb', `${name}: Arbeitest du zu Hause?`, `50 Homeoffice-Tage für diese Tätigkeit bringen ${euro(v)}. Pro Kalendertag gibt es die 6 € nur einmal, auch wenn du am selben Tag im Homeoffice für deinen Arbeitgeber warst.`, v);
+    }
+    (b.anlagen || []).forEach((a, j) => {
+      if (a.methode === 'degressiv') return;
+      const v = wert((f) => { f.betriebe[i].anlagen[j].methode = 'degressiv'; });
+      if (v >= 5) tipp(`degressiv-${i}-${j}`, 'geld', 'betrieb', `${a.name || 'Anschaffung'}: anders abschreiben`, `Degressiv abgeschrieben bekommst du für ${fall.jahr} ${euro(v)} mehr. Dafür sinkt der Abzug in späteren Jahren, du ziehst die Ersparnis also vor. Die Wahl triffst du im ersten Jahr.`, v);
+    });
+    if (e.vine) {
+      if (e.vine.privat > 0) {
+        const teil = Math.min(100, e.vine.privat);
+        const v = wert((f) => { f.betriebe[i].vineBetrieblich = e.vine.betrieblich + teil; });
+        if (v >= 1 && !n(b.vineEntnahme)) tipp(`vine-betrieb-${i}`, 'geld', 'betrieb', 'Vine: Was nutzt du für deine Arbeit?',
+          `${euro(e.vine.privat)} deiner Vine-Produkte sind als privat behalten erfasst und voll steuerpflichtig. Produkte, die du betrieblich nutzt, heben sich auf: Je ${euro(teil)} sparst du ${euro(v)}. Führe eine Liste mit Produkt, Datum, Wert und Verwendung.`, v);
+        if (!n(b.vineEntnahme)) tipp(`vine-wert-${i}`, 'info', 'betrieb', 'Vine: Der Amazon-Wert ist nicht in Stein gemeißelt',
+          'Maßgeblich ist der Marktwert. Liegt er unter dem Amazon-Wert, zum Beispiel bei No-Name-Produkten, sichere Screenshots günstigerer Angebote vom Empfangstag. Finanzämter handhaben das unterschiedlich, bleib deshalb bei der Methode deiner letzten Erklärungen oder kläre eine Änderung vorher.');
+        else tipp(`vine-abweichung-${i}`, 'pruefen', 'betrieb', 'Vine: Abweichender Wert', `Du setzt ${euro(e.vine.entnahme)} statt ${euro(e.vine.privat)} an. Amazon meldet seine Werte an die Steuerbehörden. Lege die Abweichung in der Erklärung offen und hebe Belege auf.`);
+      }
+      if (n(b.vineVerkauft) && !n(b.vineErloes)) tipp(`vine-erloes-${i}`, 'pruefen', 'betrieb', 'Vine: Verkaufserlöse fehlen', 'Du hast verkaufte Produkte eingetragen, aber keine Erlöse. So ist dein Gewinn zu niedrig.');
+      if (n(b.vineBetrieblich) + n(b.vineVerkauft) > n(b.vineWert)) tipp(`vine-summe-${i}`, 'pruefen', 'betrieb', 'Vine: Summen passen nicht', 'Betrieblich genutzte und verkaufte Produkte sind zusammen mehr wert als alle erhaltenen.');
+    }
+    if (!n(b.iab) && n(fall.wKaeufe) && e.gewinn > 0 && i === betriebe.reduce((m, _, k) => (ergebnisVon(k).gewinn > ergebnisVon(m).gewinn ? k : m), 0)) {
+      const netto = n(fall.wKaeufe) / (fall.wPlan ? 1.19 : 1), v = wert((f) => { f.betriebe[i].iab = Math.min(netto / 2, e.gewinn); });
+      if (v >= 1) tipp('iab', 'geld', 'betrieb', `${name}: Kauf im neuen Jahr, Steuerersparnis schon jetzt`, `Für geplante Anschaffungen darfst du die Hälfte schon ${fall.jahr} abziehen (Investitionsabzugsbetrag). Bei deinen ${euro(n(fall.wKaeufe))} sind das ${euro(v)}. Bedingung: beweglich, mindestens 90 % betrieblich genutzt und innerhalb von drei Jahren gekauft. Kaufst du nicht, zahlst du die Steuer mit Zinsen nach.`, v);
+    }
+    if (n(b.iab) && e.vine === null && n(b.iab) > n(fall.wKaeufe) / 2 && n(fall.wKaeufe)) tipp(`iab-hoch-${i}`, 'pruefen', 'betrieb', `${name}: Investitionsabzugsbetrag prüfen`, `Erlaubt sind höchstens 50 % der geplanten Kosten. Bei ${euro(n(fall.wKaeufe))} wären das ${euro(n(fall.wKaeufe) / 2)}.`);
+    if (e.gewinn < 0) tipp(`verlust-${i}`, 'info', 'betrieb', `${name}: Verlust von ${euro(-e.gewinn)}`, 'Er mindert die Steuer auf dein übriges Einkommen. Nach mehreren Verlustjahren fragt das Finanzamt, ob du Gewinn erzielen willst.');
+    if (e.messbetrag) tipp(`gewst-${i}`, 'info', 'betrieb', `${name}: ${euro(e.gewerbesteuer)} Gewerbesteuer`, 'Die zahlst du an die Gemeinde. Das meiste davon rechnet das Finanzamt auf deine Einkommensteuer an, das ist hier eingerechnet. Du brauchst zusätzlich eine Gewerbesteuererklärung.');
+  });
+  if (betriebe.length) {
+    const last = wert((f) => { f.betriebe = []; });
+    if (h.haerte > 0) tipp('haerte', 'info', 'betrieb', 'Dein kleiner Nebengewinn ist begünstigt', `Neben Arbeitslohn bleiben bis 410 € Nebeneinkünfte steuerfrei, bis 820 € teilweise. Bei dir sind ${euro(h.haerte)} frei.`);
+    if (last >= 400) tipp('vorauszahlung', 'plan', 'betrieb', `Leg ${euro(last)} für die Steuer zurück`, `So viel Einkommensteuer lösen deine selbstständigen Einkünfte ${fall.jahr} aus. Ab 400 € im Jahr setzt das Finanzamt meist vierteljährliche Vorauszahlungen fest, hier etwa ${euro(last / 4)}.`);
+  }
+
+  // ---------- Photovoltaik ----------
+  const pv = pvFrei(fall), kwp = n(fall.pvKwp).toLocaleString('de-DE');
+  if (pv?.frei) tipp('pv-frei', 'egal', 'pv', 'Für die Einkommensteuer brauchst du hier nichts zu tun', `Mit ${kwp} kWp liegt deine Anlage unter der Grenze von ${pv.grenze} kWp. Einspeisung und Eigenverbrauch sind steuerfrei, dafür sind Reparaturen und Abschreibung nicht abziehbar. Hast du mehrere Anlagen, dürfen es zusammen höchstens 100 kWp sein.`);
+  else if (pv) tipp('pv-pflicht', 'pruefen', 'pv', 'Deine Anlage ist vermutlich steuerpflichtig', `${kwp} kWp liegen über der Grenze von ${pv.grenze} kWp. Lege unter „Selbstständigkeit“ ein Gewerbe dafür an und trage dort Einspeisevergütung und Eigenverbrauch als Einnahmen ein.`);
+
+  // ---------- Wechsel zur Regelbesteuerung ----------
+  if (fall.wPlan && (betriebe.length || pv)) {
+    const w = wechsel(fall, betriebe, grenzsatz), J = w.start;
+    if (jahrLaeuft) {
+      tipp('w-kauf', 'frist', 'wechsel', w.kaufVorsteuer ? `Kaufe erst ab 1.1.${J}: ${euro(w.kaufVorteil)} Vorteil` : `Größere Käufe erst ab 1.1.${J}`,
+        `${w.kaufVorsteuer ? `In deinen geplanten Käufen stecken ${euro(w.kaufVorsteuer)} Umsatzsteuer. ` : ''}Die Umsatzsteuer bekommst du nur zurück, wenn du erst nach dem Wechsel beliefert wirst. Leiste vorher auch keine Anzahlung: Für sie gibt es ebenfalls keine Vorsteuer.`, w.kaufVorteil);
+      tipp('w-auftraege', 'frist', 'wechsel', w.offeneAuftraege ? `Aufträge bis Silvester fertigstellen: ${euro(w.offeneAuftraege)}` : 'Aufträge für Privatkunden noch abschließen',
+        `Entscheidend ist, wann die Leistung erbracht ist, nicht wann der Kunde zahlt. Was du bis 31.12.${fall.jahr} abschließt, bleibt ohne Umsatzsteuer. Halte das Leistungsdatum auf der Rechnung fest.`, w.offeneAuftraege);
+    }
+    if (w.pflicht !== 'ja') tipp('w-pflicht', 'pruefen', 'wechsel', w.pflicht === 'nein' ? 'Du müsstest gar nicht wechseln' : 'Ob du wechseln musst, hängt an Vine',
+      `${w.pflicht === 'nein' ? `Dein Umsatz ${fall.jahr} liegt mit ${euro(w.umsatzMitVine)} (Vine mitgezählt) unter 25.000 €.` : `Ohne Vine liegst du bei ${euro(w.umsatz)}, mit Vine bei ${euro(w.umsatzMitVine)}. Die Grenze ist 25.000 €.`} Ein freiwilliger Wechsel bindet dich fünf Jahre.${n(fall.wPrivatkunden) || n(fall.wKosten) ? ` Nach deinen Schätzungen ${w.saldo >= 0 ? 'bringt' : 'kostet'} er im laufenden Betrieb rund ${euro(Math.abs(w.saldo))} pro Jahr.` : ''}`);
+    if (w.berichtigungSumme) tipp('w-15a', 'plan', 'wechsel', `Bis zu ${euro(w.berichtigungSumme)} Vorsteuer nachholen`,
+      `${w.berichtigung.map((x) => `${x.name}: ${euro(x.betrag)}`).join(', ')}. Das geht für Käufe mit mehr als 1.000 € Umsatzsteuer, verteilt über den Rest von fünf Jahren. Voraussetzung sind eine ordentliche Rechnung und die Nutzung für umsatzsteuerpflichtige Umsätze.`);
+    if (w.vine) tipp('w-vine', 'pruefen', 'wechsel', 'Kläre Vine vor dem Wechsel',
+      `Als Regelbesteuerer ist deine Rezension ein Tausch gegen Ware. Fachleute sind uneins: Teils gilt der Umsatz als in Luxemburg ausgeführt (keine deutsche Umsatzsteuer, aber USt-IdNr. und Meldung), teils als hier steuerpflichtig. Dann ginge es bei gleichem Warenwert um rund ${euro(w.vineRisiko)} im Jahr, dazu kommt möglicherweise Umsatzsteuer auf privat behaltene Produkte. Frag dein Finanzamt schriftlich.`);
+    if (pv) tipp('w-pv', 'plan', 'wechsel', 'Netzbetreiber informieren', `Ab 1.1.${J} gehört auf die Einspeisevergütung 19 % Umsatzsteuer. Teile deinem Netzbetreiber den Wechsel mit, dann zahlt er sie zusätzlich und du führst sie ab. ${String(fall.pvUst) === '0' ? 'Auf deinen Eigenverbrauch fällt bei einer Anlage mit 0 % normalerweise keine Umsatzsteuer an.' : 'Holst du dir Vorsteuer aus dem Kauf zurück, wird dafür dein Eigenverbrauch umsatzsteuerpflichtig.'}`);
+    tipp('w-formal', 'plan', 'wechsel', 'Was sich im Alltag ändert', `Rechnungen ab Leistungsdatum 1.1.${J} mit 19 % oder 7 %, der Kleinunternehmer-Hinweis entfällt. Beantrage beim Finanzamt die Ist-Versteuerung, dann zahlst du Umsatzsteuer erst nach Zahlungseingang. Frag auch, ob du monatlich oder vierteljährlich voranmelden musst. Die Regelbesteuerung gilt für alle Tätigkeiten zusammen, auch für die Photovoltaik.`);
+  } else if (!fall.wPlan && betriebe.length) {
+    const u = wechsel(fall, betriebe, 0);
+    if (u.pflicht === 'ja') tipp('ku-grenze', 'pruefen', 'wechsel', 'Kleinunternehmergrenze überschritten', `Dein Umsatz von ${euro(u.umsatz)} liegt über 25.000 €. Ab 1.1.${u.start} gilt für dich die Regelbesteuerung. Aktiviere hier den Wechsel, dann rechnen wir ihn durch.`);
+  }
+
   // ---------- Familie ----------
   const kinder = fall.kinder.filter((k) => kindMonate(k, fall.jahr) > 0);
   if (!fall.verheiratet && kinder.length && !fall.alleinerziehend) {
@@ -145,6 +231,14 @@ export function tipps(fall, heute = new Date()) {
       const v = wert((f) => { f.kinder[i].betreuung = 1000; });
       if (v >= 1) tipp(`betreuung-${i}`, 'geld', 'kinder', `${name}: Betreuungskosten fehlen`,
         `Je 1.000 € für ${alter < 6 ? 'Kita, Tagesmutter' : 'Hort, Ferienbetreuung'} oder Babysitter bekommst du ${euro(v)} zurück. Auch Fahrtkosten der Großeltern zählen, wenn ihr sie schriftlich vereinbart und überweist.`, v);
+    }
+    if (kindMonate(k, fall.jahr) && (n(k.gdb) || k.hilflos)) {
+      const v = -wert((f) => { f.kinder[i].gdb = '0'; f.kinder[i].hilflos = false; });
+      if (v >= 1) tipp(`kind-gdb-${i}`, 'info', 'kinder', `${name}: Pauschbetrag bringt euch ${euro(v)}`, `Beantrage in der Anlage Kind die Übertragung auf dich${fall.verheiratet ? ' und deine Partnerin oder deinen Partner' : ''}. Der Bescheid muss für ${fall.jahr} gelten. Neue oder geänderte Feststellungen übermittelt die Behörde seit 2026 elektronisch, dafür braucht sie die Steuer-ID. Arzt- und Therapiekosten sowie Hilfsmittel kannst du zusätzlich unter „Gesundheit und Hilfe“ eintragen.`);
+      if (!n(fall.pflegegrad)) {
+        const pf = wert((f) => { f.pflegegrad = '2'; });
+        if (pf >= 1) tipp(`kind-pflege-${i}`, 'geld', 'gesundheit', `Hat ${name} einen Pflegegrad?`, `Er wird unabhängig vom Grad der Behinderung festgestellt. Pflegst du dein Kind selbst, bringt schon Pflegegrad 2 zusätzlich ${euro(pf)}. Voraussetzung ist, dass du kein Geld dafür erhältst. Pflegegeld für das eigene Kind mit Behinderung schadet nicht.`, pf);
+      }
     }
     if (n(k.betreuung) > p.betreuungMax / p.betreuungSatz) tipp(`betreuung-max-${i}`, 'egal', 'kinder', `${name}: Höchstbetrag erreicht`,
       `Von ${euro(n(k.betreuung))} zählen höchstens ${euro(p.betreuungMax / p.betreuungSatz)}. Weitere Belege brauchst du nicht zu suchen.`);
@@ -168,6 +262,8 @@ export function tipps(fall, heute = new Date()) {
     else tipp('kindergeld', 'info', 'kinder', 'Kindergeld ist für dich günstiger',
       `Der Freibetrag brächte ${euro(h.steuerOhne - h.steuerMit)}, das Kindergeld ${euro(h.kindergeld)}. Die Anlage Kind lohnt trotzdem: Sie ist Voraussetzung für Betreuungskosten und senkt Soli und Kirchensteuer.`);
   }
+  if (kinder.some((k) => alterAmJahresende(k, fall.jahr) < 12) && P.some((x) => n(x.brutto)) && P.every((x) => !n(x.lohnersatz))) tipp('kinderkrank', 'info', 'lohn', 'Kinderkrankengeld bekommen?',
+    'Hat eure Krankenkasse Kinderkrankengeld gezahlt, trag es ein. Es ist steuerfrei, erhöht aber den Steuersatz, und das Finanzamt erfährt den Betrag automatisch. Ab 410 € müsst ihr eine Erklärung abgeben.');
   if (basis.vergleich) {
     const d = basis.vergleich.zusammen - basis.vergleich.einzel;
     tipp('veranlagung', 'info', 'person', Math.abs(d) < 1 ? 'Gemeinsam oder getrennt: kein Unterschied' : `${d > 0 ? 'Gemeinsam' : 'Getrennt'} abgeben bringt ${euro(Math.abs(d))} mehr`,
@@ -218,9 +314,9 @@ export function tipps(fall, heute = new Date()) {
   if (P.some((x) => n(x.lohnersatz) > 410)) gruende.push('mehr als 410 € Lohnersatzleistungen');
   if (P.some((x) => x.mehrereJobs)) gruende.push('mehrere Arbeitgeber gleichzeitig');
   if (fall.verheiratet && P.every((x) => n(x.brutto)) && klassen.some((k) => ['3', '5', '4F'].includes(k))) gruende.push(`Steuerklassen ${klassen.map((k) => k.replace('F', ' mit Faktor')).join(' und ')}`);
-  const tagHeute = `${heute.getFullYear()}-${String(heute.getMonth() + 1).padStart(2, '0')}-${String(heute.getDate()).padStart(2, '0')}`;
-  if (heute.getFullYear() <= fall.jahr) tipp('vorlaeufig', 'info', 'lohn', `Das Jahr ${fall.jahr} läuft noch`,
-    'Abgeben kannst du erst im neuen Jahr, wenn dein Arbeitgeber die Daten gemeldet hat. Ausgaben, die du bis 31. Dezember bezahlst, zählen noch mit.');
+  if (betriebe.length && (h.neben > 410 || !P.some((x) => n(x.brutto)))) gruende.push('Einkünfte aus Selbstständigkeit');
+  if (jahrLaeuft) tipp('vorlaeufig', 'info', 'lohn', `Das Jahr ${fall.jahr} läuft noch`,
+    'Abgeben kannst du erst im neuen Jahr, wenn alle Bescheinigungen da sind. Private Ausgaben, die du bis 31. Dezember bezahlst, zählen noch mit.');
   if (gruende.length) {
     const spaet = tagHeute > p.fristPflicht;
     tipp('pflicht', spaet ? 'pruefen' : 'info', 'person', spaet ? `Deine Abgabefrist war am ${datum(p.fristPflicht)}` : `Du musst bis ${datum(p.fristPflicht)} abgeben`,
@@ -237,6 +333,6 @@ export function tipps(fall, heute = new Date()) {
       `Bleiben deine Ausgaben ähnlich, trag ${euro(mehr)} als Freibetrag beim Finanzamt ein (Antrag auf Lohnsteuer-Ermäßigung). Dann wartest du nicht auf die Erstattung. Danach bist du zur Abgabe verpflichtet.`);
   });
 
-  const rang = { pruefen: 0, geld: 1, info: 2, plan: 3, egal: 4 };
+  const rang = { frist: -1, pruefen: 0, geld: 1, info: 2, plan: 3, egal: 4 };
   return liste.sort((a, b) => rang[a.art] - rang[b.art] || b.wert - a.wert);
 }

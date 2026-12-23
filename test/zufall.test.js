@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { SEITEN, neuerFall, neuesKind } from '../src/kern/felder.js';
+import { SEITEN, neuerFall, neuesKind, neuerBetrieb, neueAnlage } from '../src/kern/felder.js';
 import { rechne } from '../src/kern/rechner.js';
 import { tipps } from '../src/kern/tipps.js';
 import { elsterListe } from '../src/kern/elster.js';
@@ -24,6 +24,11 @@ test('300 Zufallsfälle: endliche Ergebnisse, vollständige Texte, Tipps nie neg
     const f = neuerFall(i % 2 ? 2025 : 2026);
     fuelle(f, 'fall'); f.personen.forEach((p) => fuelle(p, 'person'));
     for (let k = 0; k < i % 4; k++) { const kind = neuesKind(); fuelle(kind, 'kind'); f.kinder.push(kind); }
+    for (let k = 0; k < i % 3; k++) {
+      const b = neuerBetrieb(); fuelle(b, 'betrieb'); if (i % 5 === 0) b.einnahmen = 90000;
+      b.anlagen.push({ ...neueAnlage(), datum: `202${3 + (i % 4)}-0${1 + (i % 9)}-10`, preis: zufall() * 9000, nutzungsdauer: 1 + (i % 13) });
+      f.betriebe.push(b);
+    }
     const r = rechne(f);
     assert.ok(Number.isFinite(r.erstattung), `Fall ${i}`);
     for (const b of r.bescheide) assert.ok(b.zvE >= 0 && b.est >= 0 && b.festgesetzt >= 0);
