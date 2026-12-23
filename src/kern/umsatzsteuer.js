@@ -46,3 +46,21 @@ export function abgabe(jahr, nr) {
   while (d.getDay() % 6 === 0) d.setDate(d.getDate() + 1);
   return d;
 }
+
+/** Hält die Felder bei Vine und Photovoltaik mit den Quartalen gleich, solange dort nichts Eigenes steht. */
+export function gleicheAb(f) {
+  if (f.ustStatus !== 'regel') return false;
+  const u = umsatzsteuer(f);
+  if (u.leer) return false;
+  const vine = f.betriebe.find(istVine), alt = f.ustAuto || {}, neu = {};
+  let geaendert = false;
+  for (const [k, o] of [['vineWert', vine], ['vineUst', vine], ['pvEigenUst', f], ['pvEinspeisung', f]]) {
+    const w = u.uebernahme[k];
+    if (!o || (n(o[k]) && n(o[k]) !== alt[k])) continue;
+    if (!w && !alt[k]) continue;
+    neu[k] = w;
+    if (n(o[k]) !== w) { o[k] = w; geaendert = true; }
+  }
+  f.ustAuto = neu;
+  return geaendert;
+}

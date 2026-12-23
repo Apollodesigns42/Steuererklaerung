@@ -1,7 +1,8 @@
 import { umsatzsteuer } from './umsatzsteuer.js';
 import { PARAMETER } from './parameter.js';
 import { pvFrei, wechsel } from './betrieb.js';
-import { rechne, kindMonate, alterAmJahresende, entfernungspauschale } from './rechner.js';
+import { rufname, geburtsjahr } from './felder.js';
+import { rechne, lohnersatzSumme, ohneLohnersatz, kindMonate, alterAmJahresende, entfernungspauschale } from './rechner.js';
 
 export const euro = (x, stellen = 0) => new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR', minimumFractionDigits: stellen, maximumFractionDigits: stellen }).format(x);
 const datum = (iso) => iso.split('-').reverse().map(Number).join('.');
@@ -32,7 +33,7 @@ export function tipps(fall, heute = new Date()) {
     aendere(f);
     return rechne(f).erstattung - basis.erstattung;
   };
-  const wer = (i) => P[i].name || (i ? 'Person 2' : 'Du');
+  const wer = (i) => rufname(P[i]) || (i ? 'Person 2' : 'Du');
   const vor = (i) => (fall.verheiratet ? `${wer(i)}: ` : '');
   const bescheidVon = (i) => (basis.art === 'einzel' ? basis.bescheide[i] : h);
   const wkVon = (i) => (basis.art === 'einzel' ? basis.bescheide[i].wk[0] : h.wk[i]);
@@ -114,15 +115,22 @@ export function tipps(fall, heute = new Date()) {
     }
     if (n(x.brutto) > 10000 && !n(x.kv)) tipp(`kv-${i}`, 'pruefen', 'lohn', `${vor(i)}Krankenversicherung fehlt`,
       'Ohne diesen Betrag ist dein Ergebnis deutlich zu niedrig. Er steht in Zeile 25 der Lohnsteuerbescheinigung oder in der Bescheinigung deiner privaten Versicherung.');
+    if (n(x.kv) && !n(x.kvAg) && !x.kvOhneKrankengeld && n(x.kv) > Math.min(n(x.brutto), 70000) * 0.13) tipp(`kvag-${i}`, 'pruefen', 'lohn', `${vor(i)}Zuschuss zur Krankenversicherung eintragen?`,
+      `${euro(n(x.kv))} sind für den eigenen Anteil ungewöhnlich viel. Meist steht dann in Zeile 24a und 24c ein Zuschuss des Arbeitgebers. Ohne ihn zeigt das Programm eine zu hohe Erstattung.`);
+    if (n(x.mehrjahr)) {
+      const v = -wert((f) => { f.personen[i].mehrjahr = 0; });
+      tipp(`fuenftel-${i}`, 'info', 'lohn', `${vor(i)}Zeile 10 ${v >= 1 ? `spart ${euro(v)}` : 'ändert dein Ergebnis kaum'}`,
+        `Für ${euro(n(x.mehrjahr))} Arbeitslohn aus mehreren Jahren gibt es die Fünftelregelung. Seit 2025 rechnet sie nur noch das Finanzamt, nicht mehr der Arbeitgeber. Trage den Betrag deshalb in der Anlage N ein.${v >= 1 ? '' : ' Bei kleinen Beträgen bringt sie fast nichts.'}`);
+    }
     if (n(x.brutto) > 25000 && !n(x.lohnsteuer)) tipp(`lst-${i}`, 'pruefen', 'lohn', `${vor(i)}Lohnsteuer fehlt`,
       'Bei deinem Bruttolohn wurde mit großer Wahrscheinlichkeit Lohnsteuer einbehalten. Ohne sie zeigt das Ergebnis eine viel zu hohe Nachzahlung.');
     if (x.beamter && n(x.ruerup)) tipp(`beamte-${i}`, 'pruefen', 'vorsorge', `${vor(i)}Basisrente bei Beamten`,
       'Für Beamte kürzt das Finanzamt den Höchstbetrag. Steuerlotse rechnet diese Kürzung noch nicht, bei hohen Beiträgen ist die echte Erstattung kleiner.');
-    if (n(x.geburtsjahr) && n(x.geburtsjahr) <= fall.jahr - 65) tipp(`alter-${i}`, 'pruefen', 'person', `${vor(i)}Altersentlastungsbetrag nicht enthalten`,
+    if (geburtsjahr(x) && geburtsjahr(x) <= fall.jahr - 65) tipp(`alter-${i}`, 'pruefen', 'person', `${vor(i)}Altersentlastungsbetrag nicht enthalten`,
       'Dir steht ein zusätzlicher Freibetrag zu, den das Finanzamt automatisch abzieht. Dein echtes Ergebnis fällt etwas besser aus.');
-    if (n(x.lohnersatz)) {
-      const v = -wert((f) => { f.personen[i].lohnersatz = 0; });
-      if (v < -1) tipp(`progression-${i}`, 'info', 'lohn', `${vor(i)}${euro(n(x.lohnersatz))} Lohnersatz kosten dich ${euro(-v)}`,
+    if (lohnersatzSumme(x)) {
+      const v = -wert((f) => { ohneLohnersatz(f.personen[i]); });
+      if (v < -1) tipp(`progression-${i}`, 'info', 'ersatz', `${vor(i)}${euro(lohnersatzSumme(x))} Elterngeld, Krankengeld und Co. kosten dich ${euro(-v)}`,
         'Das Geld selbst ist steuerfrei, hebt aber den Steuersatz auf deinen Lohn. Das ist in deinem Ergebnis bereits eingerechnet.');
     }
 
@@ -239,11 +247,11 @@ export function tipps(fall, heute = new Date()) {
         `Entscheidend ist, wann du die Leistung erbringst, nicht wann der Kunde zahlt. Was du ${fall.jahr} noch erbringst, kostet Umsatzsteuer, auch bei Zahlung im neuen Jahr. Ab ${J} bleibt der volle Preis bei dir. Bei Geschäftskunden macht es keinen Unterschied.`, w.offeneAuftraege);
     }
     if (jahrLaeuft && w.vineUst) {
-      const anteil = n(betriebe.find((b) => b.art === 'vineSo' || (b.art === 'vine' && (n(b.vineUst) || n(b.vineUstAlt)))).vineAnteil);
+      const anteil = n(betriebe.find((b) => b.art === 'vineSo' || b.art === 'vine')?.vineAnteil ?? 100);
       tipp('w-vine-neu', 'frist', 'wechsel', 'Vine: neue Produkte erst im Januar', `Bestellst und bewertest du erst ab 1.1.${J}, fällt keine Umsatzsteuer mehr an. Je 100 € Warenwert sparst du rund ${euro((anteil * 19 / 119) * (1 - grenzsatz))}.`);
     }
     if (w.saldo) tipp('w-saldo', 'info', 'wechsel', `Der Wechsel ${w.saldo > 0 ? 'bringt' : 'kostet'} dich rund ${euro(Math.abs(w.saldo))} im Jahr`,
-      `${w.vineUst ? `Umsatzsteuer auf Vine: ${euro(w.vineUst)} gespart, dafür fehlt sie als Abzug (${euro(w.vineSteuer)} mehr Einkommensteuer). ` : ''}${w.eigenUst ? `Umsatzsteuer auf Eigenverbrauch: ${euro(w.eigenUst)} gespart. ` : ''}${w.mietVorsteuer ? `Vorsteuer aus der Anlagenmiete: ${euro(w.mietVorsteuer)} fallen weg. ` : ''}Die Einspeisung ändert nichts, weil der Netzbetreiber die Umsatzsteuer bisher zusätzlich gezahlt hat. Die Voranmeldungen entfallen.`);
+      `${w.vineUst ? `Umsatzsteuer auf Vine: ${euro(w.vineUst)} gespart, dafür fehlt sie als Abzug (${euro(w.vineSteuer)} mehr Einkommensteuer). ` : ''}${w.eigenUst ? `Umsatzsteuer auf Eigenverbrauch: ${euro(w.eigenUst)} gespart. ` : ''}${w.mietVorsteuer ? `Vorsteuer aus der Anlagenmiete: ${euro(w.mietVorsteuer)} fallen weg. ` : ''}Die Einspeisung ändert nichts, weil der Netzbetreiber die Umsatzsteuer bisher zusätzlich gezahlt hat. Die Voranmeldungen entfallen.${w.letztesQuartalFehlt ? ' Vine aus dem 4. Quartal fehlt noch, der Vorteil wird also eher größer.' : ''}${w.eigenFehlt ? ' Achtung: Dein Eigenverbrauch fehlt noch. Trage die kWh unter „Umsatzsteuer melden“ ein, sonst ist das Ergebnis zu schlecht.' : ''}${P.some((x) => n(x.brutto)) ? '' : ' Genau wird die Zahl erst, wenn der Lohn eingetragen ist.'}`);
     if (w.pflicht !== 'nein') tipp('w-grenze', 'pruefen', 'wechsel', 'Umsatzgrenze prüfen', `Kleinunternehmer kannst du ${J} nur sein, wenn dein Umsatz ${fall.jahr} höchstens 25.000 € betrug. Ohne Vine liegst du bei ${euro(w.umsatz)}, mit Vine bei ${euro(w.umsatzMitVine)}.`);
     if (w.berichtigungSumme) tipp('w-15a', 'pruefen', 'wechsel', `Bis zu ${euro(w.berichtigungSumme)} Vorsteuer zurückzahlen`,
       `${w.berichtigung.map((x) => `${x.name}: ${euro(x.betrag)}, noch ${x.rest} Monate`).join('; ')}. Das betrifft Käufe mit mehr als 1.000 € erstatteter Umsatzsteuer, verteilt über den Rest von fünf Jahren. Für ${J} wären es ${euro(w.berichtigungJahr)}. Trotz Kleinunternehmerstatus musst du das dem Finanzamt melden.`);
@@ -289,7 +297,7 @@ export function tipps(fall, heute = new Date()) {
       `Dann steht dir der Entlastungsbetrag für Alleinerziehende zu. Das sind ${euro(v)}. Voraussetzung: Keine weitere erwachsene Person führt mit dir den Haushalt.`, v);
   }
   fall.kinder.forEach((k, i) => {
-    const alter = alterAmJahresende(k, fall.jahr), name = k.name || `Kind ${i + 1}`;
+    const alter = alterAmJahresende(k, fall.jahr), name = rufname(k) || `Kind ${i + 1}`;
     if (alter === null) { tipp(`geburt-${i}`, 'pruefen', 'kinder', `${name}: Geburtsdatum fehlt`, 'Ohne Datum wird das Kind nicht berücksichtigt.'); return; }
     if (alter >= 0 && alter <= 14 && !n(k.betreuung)) {
       const v = wert((f) => { f.kinder[i].betreuung = 1000; });
@@ -326,7 +334,7 @@ export function tipps(fall, heute = new Date()) {
     else tipp('kindergeld', 'info', 'kinder', 'Kindergeld ist für dich günstiger',
       `Der Freibetrag brächte ${euro(h.steuerOhne - h.steuerMit)}, das Kindergeld ${euro(h.kindergeld)}. Die Anlage Kind lohnt trotzdem: Sie ist Voraussetzung für Betreuungskosten und senkt Soli und Kirchensteuer.`);
   }
-  if (kinder.some((k) => alterAmJahresende(k, fall.jahr) < 12) && P.some((x) => n(x.brutto)) && P.every((x) => !n(x.lohnersatz))) tipp('kinderkrank', 'info', 'lohn', 'Kinderkrankengeld bekommen?',
+  if (kinder.some((k) => alterAmJahresende(k, fall.jahr) < 12) && P.some((x) => n(x.brutto)) && P.every((x) => !lohnersatzSumme(x))) tipp('kinderkrank', 'info', 'ersatz', 'Kinderkrankengeld bekommen?',
     'Hat eure Krankenkasse Kinderkrankengeld gezahlt, trag es ein. Es ist steuerfrei, erhöht aber den Steuersatz, und das Finanzamt erfährt den Betrag automatisch. Ab 410 € müsst ihr eine Erklärung abgeben.');
   if (basis.vergleich) {
     const d = basis.vergleich.zusammen - basis.vergleich.einzel;
@@ -375,7 +383,7 @@ export function tipps(fall, heute = new Date()) {
   // ---------- Fristen und Planung ----------
   const klassen = P.map((x) => String(x.steuerklasse));
   const gruende = [];
-  if (P.some((x) => n(x.lohnersatz) > 410)) gruende.push('mehr als 410 € Lohnersatzleistungen');
+  if (P.some((x) => lohnersatzSumme(x) > 410)) gruende.push('mehr als 410 € Lohnersatzleistungen');
   if (P.some((x) => x.mehrereJobs)) gruende.push('mehrere Arbeitgeber gleichzeitig');
   if (fall.verheiratet && P.every((x) => n(x.brutto)) && klassen.some((k) => ['3', '5', '4F'].includes(k))) gruende.push(`Steuerklassen ${klassen.map((k) => k.replace('F', ' mit Faktor')).join(' und ')}`);
   if (betriebe.length && (h.neben > 410 || !P.some((x) => n(x.brutto)))) gruende.push('steuerpflichtige Nebeneinkünfte');

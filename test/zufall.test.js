@@ -13,7 +13,6 @@ function fuelle(o, fuer) {
     if (zufall() < 0.4) continue;
     if (f.typ === 'ja') o[f.k] = zufall() < 0.5;
     else if (f.typ === 'wahl') o[f.k] = f.optionen[Math.floor(zufall() * f.optionen.length)][0];
-    else if (f.k === 'geburtsjahr') o[f.k] = 1950 + Math.floor(zufall() * 55);
     else if (f.typ === 'datum') o[f.k] = `${1998 + Math.floor(zufall() * 29)}-0${1 + Math.floor(zufall() * 9)}-15`;
     else if (f.typ === 'zahl') o[f.k] = Math.floor(zufall() * 250);
     else if (f.typ === 'euro') o[f.k] = Math.floor(zufall() * (GROSS[f.k] || 4000));

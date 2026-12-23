@@ -5,9 +5,15 @@ import { zuZeilen } from '../src/ui/pdfleser.js';
 import { neuerFall } from '../src/kern/felder.js';
 
 // Erfundene Werte im Aufbau des ERiC-Ausdrucks. „|“ trennt Bezeichnung und Wert.
-const text = `Hauptvordruck ESt 1 A
+const text = `Finanzamt Musterstadt Steuernummer 012/345/67890
+Hauptvordruck ESt 1 A
 Steuerpflichtige Person. Nur bei Zusammenveranlagung: Ehemann oder Person A
+Name|MÃller
 Vorname|Max Moritz
+Straße (derzeitige Adresse)|Musterweg
+Hausnummer|6
+Postleitzahl (Inland)|12345
+Wohnort|Musterstadt
 Geburtsdatum|01.02.1980
 Religion am 31.12.2025|nicht
 |kirchensteuerpflichtig
@@ -18,6 +24,7 @@ Geburtsdatum|03.04.1982
 Religion am 31.12.2025|Evangelisch
 2025 Seite 2 von 5
 Einkommensersatzleistungen (Ehefrau / Person B)
+Art der Leistung|Elterngeld
 Betrag|1.000
 Einkommensersatzleistungen, die dem|1.000
 Anlage Sonderausgaben
@@ -71,9 +78,11 @@ const zeilen = (t) => t.split('\n').map((z) => { const [links, rechts = ''] = z.
 test('Protokoll: Werte landen bei der richtigen Person', () => {
   const r = liesProtokoll(zeilen(text)), f = uebernimmEintraege(neuerFall(2025), r.eintraege), [a, b] = f.personen;
   assert.equal(r.jahr, 2025); assert.equal(f.verheiratet, true);
-  assert.deepEqual([a.name, a.geburtsjahr, a.kirche, a.brutto, a.lohnsteuer, a.kirchensteuer], ['Max', 1980, false, 40000, 6000.5, 200.2]);
+  assert.deepEqual([a.name, a.geburt, a.kirche, a.brutto, a.lohnsteuer, a.kirchensteuer], ['Max Moritz', '1980-02-01', false, 40000, 6000.5, 200.2]);
   assert.deepEqual([a.wegTage, a.wegKm, a.wegAuto, a.steuerklasse], [150, 20, true, '4']);
-  assert.deepEqual([b.name, b.kirche, b.brutto, b.lohnersatz, b.kv], ['Erika', true, 30000, 1000, 2100]);
+  assert.deepEqual([b.name, b.kirche, b.brutto, b.elterngeld, b.lohnersatz, b.kv, b.kvAg], ['Erika', true, 30000, 1000, 0, 4000, 1900]);
+  assert.deepEqual([f.finanzamt, f.steuernummer, f.strasse, f.plz, f.ort], ['Musterstadt', '012/345/67890', 'Musterweg 6', '12345', 'Musterstadt']);
+  assert.equal(r.defekterName, 'MÃller');
   assert.equal(a.versicherungen, 800); assert.equal(b.versicherungen, 0);
   assert.equal(a.kirchensteuerErstattet, 50); assert.equal(a.kirchensteuerGezahlt, 0); assert.equal(f.spenden, 75);
   assert.deepEqual([f.kinder.length, f.kinder[0].geburt, f.kinder[0].betreuung], [1, '2020-06-05', 400]);

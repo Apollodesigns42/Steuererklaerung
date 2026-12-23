@@ -1,5 +1,5 @@
 // PDF → Zeilen mit linker und rechter Spalte. Läuft vollständig auf diesem PC.
-const GRENZE = 0.535, RAND = 0.13, LUECKE = 0.012; // Spaltengrenze und linker Rand mit Zeilennummern, Anteil der Seitenbreite
+const GRENZE = 0.535, RAND = 0.13, LUECKE = 0.012, KOPF = 0.085; // Kopfzeile mit Finanzamt und Steuernummer // Spaltengrenze und linker Rand mit Zeilennummern, Anteil der Seitenbreite
 
 /** Wörter mit { t, x, x2, y, h } (Anteile der Seitenbreite) zu Zeilen gruppieren. */
 export function zuZeilen(woerter) {
@@ -37,7 +37,7 @@ export async function liesPdf(datei, fortschritt, allgemein = false) {
         const nr = naechste++, seite = await pdf.getPage(nr), v = seite.getViewport({ scale: 1 });
         const text = (await seite.getTextContent()).items.filter((i) => i.str?.trim());
         if (text.length > 3) {
-          seiten[nr - 1] = zuZeilen(text.map((i) => ({ t: i.str, x: i.transform[4] / v.width, x2: (i.transform[4] + i.width) / v.width, y: (v.height - i.transform[5]) / v.width, h: i.height / v.width })).filter((w) => allgemein || w.x > RAND));
+          seiten[nr - 1] = zuZeilen(text.map((i) => ({ t: i.str, x: i.transform[4] / v.width, x2: (i.transform[4] + i.width) / v.width, y: (v.height - i.transform[5]) / v.width, h: i.height / v.width })).filter((w) => allgemein || w.x > RAND || w.y < KOPF));
         } else {
           if (!ocr) { ocr = await starteOcr(allgemein); arbeiter.push(ocr); }
           seiten[nr - 1] = await liesBild(ocr, seite, allgemein);
@@ -69,7 +69,8 @@ async function liesBild(ocr, seite, allgemein) {
   await seite.render({ canvasContext: g, canvas: c, viewport: v }).promise;
   // Linken Rand weiß füllen und das hellgraue Wasserzeichen entfernen
   const bild = g.getImageData(0, 0, c.width, c.height), p = bild.data;
-  for (let i = 0; i < p.length; i += 4) if ((!allgemein && p[i] > 150) || (i / 4) % c.width < ab) p[i] = p[i + 1] = p[i + 2] = 255;
+  const unterKopf = Math.round(v.width * KOPF) * c.width;
+  for (let i = 0; i < p.length; i += 4) if ((!allgemein && p[i] > 150) || (i / 4 > unterKopf && (i / 4) % c.width < ab)) p[i] = p[i + 1] = p[i + 2] = 255;
   g.putImageData(bild, 0, 0);
   return erkenne(ocr, c);
 }

@@ -1,7 +1,9 @@
 import { PARAMETER } from './parameter.js';
 import { pvFrei, vineAnsatz } from './betrieb.js';
 import { umsatzsteuer } from './umsatzsteuer.js';
-import { kindMonate, alterAmJahresende } from './rechner.js';
+import { kindMonate, alterAmJahresende, lohnersatzSumme } from './rechner.js';
+import { rufname } from './felder.js';
+const tag = (d) => String(d || '').split('-').reverse().join('.');
 const n = (x) => +x || 0;
 
 /** Übertragungsliste für Mein ELSTER. art 'abruf' = kommt normalerweise per Datenabruf (eDaten). */
@@ -14,19 +16,22 @@ export function elsterListe(fall, ergebnis) {
     if (z.length) blaetter.push({ id, titel, zeilen: z, hinweis });
   };
   const A = { abruf: true }, Z = { zahl: true };
-  const wer = (i) => (P.length > 1 ? ` – ${P[i].name || `Person ${i + 1}`}` : '');
+  const wer = (i) => (P.length > 1 ? ` – ${rufname(P[i]) || `Person ${i + 1}`}` : '');
 
   blatt('haupt', 'Hauptvordruck', [
     ['Veranlagungsart', fall.verheiratet ? (ergebnis.art === 'zusammen' ? 'Zusammenveranlagung' : 'Einzelveranlagung (zwei Erklärungen)') : ''],
-    ['Einkommensersatzleistungen', P.some((x) => n(x.lohnersatz)) ? 'ja, siehe Beträge je Person' : ''],
-    ...P.map((x, i) => [`Einkommensersatzleistungen${wer(i)}`, n(x.lohnersatz), A]),
-  ], 'Name, Anschrift, Steuer-ID und Bankverbindung trägst du direkt in Mein ELSTER ein.');
+    ['Einkommensersatzleistungen', P.some(lohnersatzSumme) ? 'ja, siehe Beträge je Person' : ''],
+    ...P.flatMap((x, i) => [['Elterngeld', x.elterngeld], ['Mutterschaftsgeld', x.mutterschaftsgeld], ['Krankengeld', x.krankengeld], ['Kinderkrankengeld', x.kinderkrankengeld],
+      ['Arbeitslosengeld', x.arbeitslosengeld], ['Andere Ersatzleistungen', x.lohnersatz]].map(([t, w]) => [`${t}${wer(i)}`, n(w), A])),
+    ['Steuernummer', fall.steuernummer], ['Finanzamt', fall.finanzamt], ['Straße und Hausnummer', fall.strasse], ['Postleitzahl', fall.plz], ['Wohnort', fall.ort],
+    ...P.flatMap((x, i) => [['Name', x.nachname], ['Vorname', x.name], ['Geburtsdatum', tag(x.geburt)], ['Identifikationsnummer', x.idnr], ['Ausgeübter Beruf', x.beruf]].map(([t, w]) => [`${t}${wer(i)}`, w])),
+  ], 'Die Bankverbindung trägst du direkt in Mein ELSTER ein.');
 
   P.forEach((x, i) => {
     const nr = `n${i}`;
     blatt(nr, `Anlage N${wer(i)}`, [
-      ['Bruttoarbeitslohn', n(x.brutto), A], ['Lohnsteuer', n(x.lohnsteuer), A], ['Solidaritätszuschlag', n(x.soli), A], ['Kirchensteuer', n(x.kirchensteuer), A],
-      ['Erste Tätigkeitsstätte: aufgesucht an Tagen', n(x.wegTage), Z], ['Einfache Entfernung in km', Math.floor(n(x.wegKm)), Z],
+      ['Bruttoarbeitslohn', n(x.brutto), A], ['Arbeitslohn für mehrere Jahre, Entschädigungen (Zeile 10 der Bescheinigung)', n(x.mehrjahr), A], ['Kurzarbeitergeld (Zeile 15 der Bescheinigung)', n(x.kurzarbeitergeld), A], ['Lohnsteuer', n(x.lohnsteuer), A], ['Solidaritätszuschlag', n(x.soli), A], ['Kirchensteuer', n(x.kirchensteuer), A],
+      ['Erste Tätigkeitsstätte: Anschrift', x.arbeitsort], ['Erste Tätigkeitsstätte: aufgesucht an Tagen', n(x.wegTage), Z], ['Einfache Entfernung in km', Math.floor(n(x.wegKm)), Z],
       ['Davon mit eigenem oder überlassenem Pkw in km', x.wegAuto ? Math.floor(n(x.wegKm)) : 0, Z],
       ['Aufwendungen für öffentliche Verkehrsmittel', n(x.oepnvKosten)], ['Arbeitgeberleistungen für den Weg', n(x.wegErstattung), A],
       ['Beiträge zu Berufsverbänden', n(x.gewerkschaft)], ['Arbeitsmittel', n(x.arbeitsmittel)],
@@ -46,7 +51,7 @@ export function elsterListe(fall, ergebnis) {
     ], 'ELSTER fragt zusätzlich nach Grund, Beginn und eigenem Hausstand.');
     blatt(`v${i}`, `Anlage Vorsorgeaufwand${wer(i)}`, [
       ['Rentenversicherung, Arbeitnehmeranteil', n(x.rvAn), A], ['Rentenversicherung, Arbeitgeberanteil', n(x.rvAg), A],
-      ['Basisrente (Rürup)', n(x.ruerup), A], ['Krankenversicherung', n(x.kv), A], ['Pflegeversicherung', n(x.pv), A], ['Arbeitslosenversicherung', n(x.av), A],
+      ['Basisrente (Rürup)', n(x.ruerup), A], ['Krankenversicherung', n(x.kv), A], ['Pflegeversicherung', n(x.pv), A], ['Zuschuss des Arbeitgebers zur Krankenversicherung', n(x.kvAg), A], ['Zuschuss des Arbeitgebers zur Pflegeversicherung', n(x.pvAg), A], ['Arbeitslosenversicherung', n(x.av), A],
       ['Kein Anspruch auf Krankengeld', x.kvOhneKrankengeld],
       ['Unfall-, Haftpflicht-, Risikoleben- und weitere Versicherungen', n(x.versicherungen)],
     ]);
@@ -88,7 +93,8 @@ export function elsterListe(fall, ergebnis) {
   fall.kinder.forEach((k, i) => {
     const monate = kindMonate(k, fall.jahr);
     if (!monate) return;
-    blatt(`kind${i}`, `Anlage Kind – ${k.name || `Kind ${i + 1}`}`, [
+    blatt(`kind${i}`, `Anlage Kind – ${rufname(k) || `Kind ${i + 1}`}`, [
+      ['Identifikationsnummer', k.idnr], ['Vorname', k.name], ['Abweichender Familienname', k.nachname && k.nachname !== P[0].nachname ? k.nachname : ''],
       ['Geburtsdatum', k.geburt.split('-').reverse().join('.')],
       ['Anspruch auf Kindergeld im Jahr', p.kindergeld * monate * (fall.verheiratet || k.vollerFreibetrag ? 1 : 0.5)],
       ['Über 18: in Ausbildung', !!k.inAusbildung && alterAmJahresende(k, fall.jahr) >= 18], ['Auswärtige Unterbringung', k.inAusbildung && k.auswaerts],

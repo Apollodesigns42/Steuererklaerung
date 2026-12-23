@@ -30,7 +30,7 @@ Einkommensteuer, Rechnungen als PDF, JPG oder PNG. Jeder Wert wird vor der Über
   Beides gibt es nur nach Registrierung im [ELSTER-Entwicklerbereich](https://www.elster.de/eportal/infoseite/entwickler).
 - Umsatzsteuer: nur Quartalsmeldungen und Jahreserklärung mit inländischen Umsätzen zu 19 % (Vine, Photovoltaik, übrige). Keine 7 %, kein Ausland, keine Monatsmeldungen.
 - Gewerbesteuererklärung.
-- Renten, Pensionen, Vermietung, Auslandseinkünfte, Abfindungen, Kapitalverluste.
+- Renten, Pensionen, Vermietung, Auslandseinkünfte, Kapitalverluste.
 - Altersentlastungsbetrag, gekürzter Vorsorge-Höchstbetrag für Beamte, besonderes Kirchgeld, Kappung der Kirchensteuer.
 
 Die Berechnung ist unverbindlich und ersetzt keine Steuerberatung.

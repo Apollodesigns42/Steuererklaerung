@@ -1,5 +1,5 @@
 // Erkennt Dateien aus dem Arbeitsordner und bucht sie in den Fall.
-import { neuerBetrieb } from './felder.js';
+import { neuerBetrieb, rufname } from './felder.js';
 const n = (x) => +x || 0;
 const rund = (x) => Math.round((x + Number.EPSILON) * 100) / 100;
 
@@ -101,12 +101,12 @@ export function liesRechnung(zeilen, jahr) {
 const ART = { handwerker: 'fall', dienstleistungen: 'fall', spenden: 'fall', krankheit: 'fall' };
 /** Mögliche Ziele für einen Beleg: [{ id, titel, fuer, nr, k }] */
 export function ziele(fall) {
-  const p = (k, titel) => fall.personen.slice(0, fall.verheiratet ? 2 : 1).map((x, nr) => ({ fuer: 'person', nr, k, titel: `${titel}${fall.verheiratet ? `: ${x.name || `Person ${nr + 1}`}` : ''}` }));
+  const p = (k, titel) => fall.personen.slice(0, fall.verheiratet ? 2 : 1).map((x, nr) => ({ fuer: 'person', nr, k, titel: `${titel}${fall.verheiratet ? `: ${rufname(x) || `Person ${nr + 1}`}` : ''}` }));
   const f = (k, titel) => ({ fuer: 'fall', nr: 0, k, titel });
   return [
     f('handwerker', 'Handwerker, Schornsteinfeger (nur Arbeitskosten)'), f('dienstleistungen', 'Haushaltsnahe Dienstleistung (nur Arbeitskosten)'),
     ...p('arbeitsmittel', 'Arbeitsmittel'), ...p('fortbildung', 'Fortbildung'), ...p('gewerkschaft', 'Gewerkschaft, Berufsverband'), ...p('sonstigeWk', 'Sonstige Ausgaben für den Job'),
-    ...fall.kinder.map((x, nr) => ({ fuer: 'kind', nr, k: 'betreuung', titel: `Kinderbetreuung: ${x.name || `Kind ${nr + 1}`}` })),
+    ...fall.kinder.map((x, nr) => ({ fuer: 'kind', nr, k: 'betreuung', titel: `Kinderbetreuung: ${rufname(x) || `Kind ${nr + 1}`}` })),
     ...p('versicherungen', 'Versicherung'), f('krankheit', 'Krankheitskosten'), f('spenden', 'Spende'),
     ...fall.betriebe.flatMap((x, nr) => [...(x.art === 'vineSo' ? [] : [['waren', 'Waren'], ['telefon', 'Telefon, Software'], ['fortbildung', 'Fortbildung']]), ['sonstige', 'Übrige Ausgaben']].map(([k, t]) => ({ fuer: 'betrieb', nr, k, titel: `${x.name || `Tätigkeit ${nr + 1}`}: ${t}` }))),
   ].map((z) => ({ ...z, id: `${z.fuer}|${z.nr}|${z.k}` }));

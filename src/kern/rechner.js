@@ -26,6 +26,22 @@ export function tarifMitProgression(zvE, lohnersatz, p, splitting) {
   return Math.floor(x * satz);
 }
 
+const ERSATZ = ['elterngeld', 'mutterschaftsgeld', 'krankengeld', 'kinderkrankengeld', 'arbeitslosengeld', 'kurzarbeitergeld', 'lohnersatz'];
+export const lohnersatzSumme = (x) => summe(ERSATZ, (k) => n(x[k]));
+export const ohneLohnersatz = (x) => { for (const k of ERSATZ) x[k] = 0; };
+/** Eigener Beitrag nach Abzug des steuerfreien Arbeitgeberzuschusses (Zeile 24 der Lohnsteuerbescheinigung). */
+export const kvEigen = (x) => pos(n(x.kv) - n(x.kvAg));
+export const pvEigen = (x) => pos(n(x.pv) - n(x.pvAg));
+
+/** Fünftelregelung § 34 Abs. 1 EStG für Arbeitslohn aus mehreren Jahren. Gilt nur, wenn sie günstiger ist. */
+export function tarifMitFuenftel(zvE, ausserordentlich, lohnersatz, p, splitting) {
+  const x = Math.floor(pos(zvE)), ao = Math.min(ausserordentlich, x), t = (b) => tarifMitProgression(b, lohnersatz, p, splitting);
+  const normal = t(x);
+  if (ao <= 0) return normal;
+  const rest = x - ao;
+  return Math.min(normal, rest > 0 ? t(rest) + pos(t(rest + ao / 5) - t(rest)) * 5 : t(x / 5) * 5);
+}
+
 export function soli(est, p, splitting) {
   const frei = p.soliFreigrenze * (splitting ? 2 : 1);
   return est <= frei ? 0 : Math.floor(Math.min(est * 0.055, (est - frei) * 0.119) * 100) / 100;
@@ -94,8 +110,8 @@ function vorsorge(personen, p) {
   const alterGesamt = summe(personen, (x) => n(x.rvAn) + n(x.rvAg) + n(x.ruerup));
   const alter = pos(Math.min(alterGesamt, p.altersvorsorgeMax * z) - summe(personen, (x) => n(x.rvAg)));
   // 4 % der gesetzlichen Krankenversicherung entfallen auf das Krankengeld und zählen nicht zur Basisabsicherung.
-  const basis = summe(personen, (x) => n(x.kv) * (x.kvOhneKrankengeld ? 1 : 0.96) + n(x.pv));
-  const weitere = summe(personen, (x) => (x.kvOhneKrankengeld ? 0 : n(x.kv) * 0.04) + n(x.av) + n(x.versicherungen));
+  const basis = summe(personen, (x) => kvEigen(x) * (x.kvOhneKrankengeld ? 1 : 0.96) + pvEigen(x));
+  const weitere = summe(personen, (x) => (x.kvOhneKrankengeld ? 0 : kvEigen(x) * 0.04) + n(x.av) + n(x.versicherungen));
   // Ohne Arbeitgeberzuschuss (reine Selbstständigkeit) gilt der höhere Höchstbetrag.
   const max = summe(personen, (x) => (!n(x.brutto) && !x.beamter && x.betriebe?.length ? p.sonstigeVorsorgeSelbst : p.sonstigeVorsorgeMax));
   return {
@@ -184,10 +200,11 @@ function bescheid(fall, opt) {
   const zvE = Math.floor(pos(gde - sonderausgaben - belastungen - haerte));
 
   // Tarif, Kinderfreibetrag gegen Kindergeld
-  const lohnersatz = summe(P, (x) => pos(n(x.lohnersatz) - pos(p.arbeitnehmerPauschbetrag - n(x.brutto))));
+  const lohnersatz = summe(P, (x) => pos(lohnersatzSumme(x) - pos(p.arbeitnehmerPauschbetrag - n(x.brutto))));
+  const mehrjahr = summe(P, (x) => Math.min(n(x.mehrjahr), n(x.brutto)));
   const kfb = summe(kinder, (k) => k.freibetrag), kindergeld = summe(kinder, (k) => k.kindergeld);
-  const steuerOhne = tarifMitProgression(zvE, lohnersatz, p, split);
-  const steuerMit = kfb ? tarifMitProgression(zvE - kfb, lohnersatz, p, split) : steuerOhne;
+  const steuerOhne = tarifMitFuenftel(zvE, mehrjahr, lohnersatz, p, split);
+  const steuerMit = kfb ? tarifMitFuenftel(zvE - kfb, mehrjahr, lohnersatz, p, split) : steuerOhne;
   const mitFreibetrag = kfb > 0 && steuerMit + kindergeld < steuerOhne;
 
   // Steuerermäßigungen

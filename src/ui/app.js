@@ -1,10 +1,10 @@
-import { JAHRE } from '../kern/parameter.js';
-import { rechne } from '../kern/rechner.js';
+import { JAHRE, PARAMETER } from '../kern/parameter.js';
+import { rechne, werbungskosten } from '../kern/rechner.js';
 import { tipps, grenzsteuer, euro, erwarteteTage } from '../kern/tipps.js';
 import { elsterListe } from '../kern/elster.js';
 import { wechsel } from '../kern/betrieb.js';
-import { SEITEN, ANLAGE, neuerFall, neuesKind, neuerBetrieb, neueAnlage, uebernimm, vervollstaendige } from '../kern/felder.js';
-import { umsatzsteuer, abgabe } from '../kern/umsatzsteuer.js';
+import { SEITEN, ANLAGE, neuerFall, neuesKind, neuerBetrieb, neueAnlage, uebernimm, vervollstaendige, rufname, ergaenze, gleichesKind } from '../kern/felder.js';
+import { umsatzsteuer, abgabe, gleicheAb } from '../kern/umsatzsteuer.js';
 import { liesProtokoll, uebernimmEintraege, bisher } from '../kern/einlesen.js';
 import { liesPdf, liesFoto } from './pdfleser.js';
 import { liesXlsx } from '../kern/xlsx.js';
@@ -54,11 +54,17 @@ function melde(titel, text) {
 // ---------- Kopf, Navigation, Rand ----------
 function aktualisiere() {
   const f = fall();
+  if (gleicheAb(f)) speichere();
   laufend = { r: rechne(f), t: tipps(f) };
-  const leer = !f.personen.slice(0, f.verheiratet ? 2 : 1).some((x) => x.brutto) && !laufend.r.bescheide.some((b) => b.betriebe.flat().some((x) => x.einnahmen));
-  const e = laufend.r.erstattung;
-  $('stand').replaceChildren(...(leer ? [el('small', {}, 'Trage Lohn oder Selbstständigkeit ein, dann siehst du hier dein Ergebnis.')]
-    : [el('small', {}, e >= 0 ? 'Voraussichtliche Erstattung' : 'Voraussichtliche Nachzahlung'), euro(Math.abs(e))]));
+  const P = f.personen.slice(0, f.verheiratet ? 2 : 1);
+  const leer = laufend.leer = !P.some((x) => x.brutto) && !laufend.r.bescheide.some((b) => b.betriebe.flat().some((x) => x.einnahmen));
+  const e = laufend.r.erstattung, ohneLohn = leer ? [] : P.filter((x) => !x.brutto).map((x, i) => rufname(x) || `Person ${i + 1}`);
+  // Unterschied zum Stand vor der aktuellen Eingabe
+  if (vergleich?.jahr !== f.jahr || leer || vergleich.leer) vergleich = { jahr: f.jahr, wert: e, leer };
+  const d = Math.round(e) - Math.round(vergleich.wert);
+  $('stand').replaceChildren(...(leer ? [el('small', {}, 'Erstattung: erscheint, sobald Bruttolohn und Lohnsteuer eingetragen sind')]
+    : [el('small', {}, `${e >= 0 ? 'Voraussichtliche Erstattung' : 'Voraussichtliche Nachzahlung'} ${f.jahr}`), euro(Math.abs(e)),
+      d ? el('span', { className: d > 0 ? 'mehr' : 'weniger' }, `${d > 0 ? '+' : '−'}${euro(Math.abs(d))}`) : '', ohneLohn.length ? el('small', { className: 'offen' }, `ohne Lohn von ${ohneLohn.join(' und ')}`) : '']));
   const offen = laufend.t.filter((t) => ['frist', 'geld', 'pruefen'].includes(t.art) && !f.ausgeblendet[t.id]);
   const punkt = (s) => el('button', { type: 'button', 'aria-current': s.id === seite ? 'page' : null, onclick: () => gehe(s.id) }, s.titel,
     s.id === 'tipps' && offen.length ? el('span', {}, String(offen.length)) : null);
@@ -66,11 +72,15 @@ function aktualisiere() {
   $('jahr').replaceChildren(...JAHRE.map((j) => el('option', { value: j, selected: j === daten.jahr }, String(j))));
   const hier = SEITEN.some((s) => s.id === seite) ? laufend.t.filter((t) => t.seite === seite && !f.ausgeblendet[t.id]) : [];
   $('wtab')?.replaceWith(wechselTabelle());
+  P.forEach((_, i) => $(`wk${i}`)?.replaceWith(wkTabelle(i)));
   f.quartale.forEach((_, i) => $(`ustq${i}`)?.replaceWith(quartalTabelle(i)));
   $('ustjahr')?.replaceWith(ustJahr());
   $('rand').replaceChildren(...(SEITEN.some((s) => s.id === seite) ? [el('h2', {}, 'Für dich'),
     ...(hier.length ? hier.map((t) => karte(t, false)) : [el('p', { className: 'leise' }, leer ? 'Tipps erscheinen, sobald Lohn oder Selbstständigkeit eingetragen sind.' : 'Hier ist gerade nichts zu holen.')])] : []));
 }
+
+let vergleich;
+addEventListener('focusin', (x) => { if (laufend && $('inhalt').contains(x.target)) vergleich = { jahr: daten.jahr, wert: laufend.r.erstattung, leer: laufend.leer }; });
 
 function karte(t, mitSprung) {
   const f = fall(), weg = f.ausgeblendet[t.id];
@@ -83,29 +93,40 @@ function karte(t, mitSprung) {
 
 // ---------- Formulare ----------
 let nr = 0;
+/** Dasselbe Objekt im Vorjahr, für Vorschläge neben leeren Feldern. */
+function vorjahr(o) {
+  const f = fall(), v = daten.faelle[f.jahr - 1];
+  if (!v) return null;
+  if (o === f) return v;
+  const i = f.personen.indexOf(o);
+  return i >= 0 ? v.personen[i] : f.kinder.includes(o) ? gleichesKind(v.kinder, o) : null;
+}
 function feld(o, d, neu) {
   const id = `f${nr++}`, f = fall();
   const zeile = el('div', { className: 'feld' });
   const hilfe = d.hilfe ? el('small', { id: `${id}h` }, d.hilfe) : null;
+  const alt = ['euro', 'zahl'].includes(d.typ) && !d.stamm && !o[d.k] ? vorjahr(o)?.[d.k] : 0;
+  const vorschlag = alt ? el('button', { type: 'button', className: 'vorjahr', title: 'Vorjahreswert übernehmen', onclick: () => { vergleich = { jahr: f.jahr, wert: laufend.r.erstattung, leer: laufend.leer }; o[d.k] = alt; speichere(); zeichne(); } }, `${f.jahr - 1}: ${d.typ === 'euro' ? euro(alt, alt % 1 ? 2 : 0) : zeige(alt, 'zahl')} übernehmen`) : null;
   const setze = (v) => { o[d.k] = v; speichere(); if (d.typ === 'ja' || d.typ === 'wahl') neu(); else aktualisiere(); };
   const gem = { id, 'aria-describedby': d.hilfe ? `${id}h` : null };
   let ein;
   if (d.typ === 'ja') ein = el('input', { ...gem, type: 'checkbox', checked: o[d.k], onchange: (e) => setze(e.target.checked) });
-  else if (d.typ === 'wahl') ein = el('select', { ...gem, onchange: (e) => setze(e.target.value) }, d.optionen.map(([w, t]) => el('option', { value: w, selected: String(o[d.k]) === w }, t)));
+  else if (d.typ === 'wahl') ein = el('select', { ...gem, onchange: (e) => setze(e.target.value) }, d.optionen.filter(([w]) => !d.nur || d.nur(o, w)).map(([w, t]) => el('option', { value: w, selected: String(o[d.k]) === w }, d.titel?.(w, f) || t)));
   else if (d.typ === 'text') ein = el('input', { ...gem, type: 'text', value: o[d.k], oninput: (e) => setze(e.target.value) });
-  else if (d.typ === 'datum') ein = el('input', { ...gem, type: 'date', value: o[d.k], max: `${f.jahr}-12-31`, onchange: (e) => setze(e.target.value) });
+  else if (d.typ === 'datum') ein = el('input', { ...gem, type: 'date', value: o[d.k], max: d.k === 'datum' || d.k.startsWith('pv') || d.k === 'geburt' ? `${f.jahr}-12-31` : null, onchange: (e) => setze(e.target.value) });
   else {
     const fehler = el('span', { className: 'fehler', role: 'alert' });
-    ein = el('input', { ...gem, type: 'text', inputMode: 'decimal', autocomplete: 'off', value: d.k === 'geburtsjahr' ? o[d.k] || '' : zeige(o[d.k], d.typ),
+    ein = el('input', { ...gem, type: 'text', inputMode: 'decimal', autocomplete: 'off', value: zeige(o[d.k], d.typ),
       oninput: (e) => {
         const v = zahl(e.target.value);
         e.target.setAttribute('aria-invalid', String(v === null));
         fehler.textContent = v === null ? 'Bitte eine Zahl eingeben, zum Beispiel 1.234,56. Der bisherige Wert bleibt gespeichert.' : '';
         if (fehler.textContent) zeile.append(fehler); else { fehler.remove(); setze(v); }
       },
-      onblur: (e) => { if (zahl(e.target.value) !== null && d.k !== 'geburtsjahr') e.target.value = zeige(o[d.k], d.typ); } });
+      onblur: (e) => { if (zahl(e.target.value) !== null) e.target.value = zeige(o[d.k], d.typ); } });
   }
   zeile.append(el('label', { htmlFor: id }, d.label + (d.typ === 'euro' ? ' (€)' : ''), hilfe), ein);
+  if (vorschlag) zeile.append(vorschlag);
   return zeile;
 }
 
@@ -125,8 +146,8 @@ function formular(s) {
       }
     } else if (g.fuer === 'fall') teile.push(block(g.titel, g.zu, f, g.felder));
     else if (g.fuer === 'person') f.personen.slice(0, f.verheiratet ? 2 : 1).forEach((x, i) => {
-      const name = f.verheiratet ? x.name || (i ? 'Person 2' : 'Du') : '';
-      const extra = g.titel === 'Arbeitstage' ? el('p', { className: 'leise' }, `Aus Wochentagen, Urlaub und Fehltagen ergeben sich rund ${erwarteteTage(x)} Arbeitstage.`) : null;
+      const name = f.verheiratet ? rufname(x) || (i ? 'Person 2' : 'Du') : '';
+      const extra = g.titel === 'Arbeitstage und Arbeitsweg' ? el('p', { className: 'leise' }, `Aus Wochentagen, Urlaub und Fehltagen ergeben sich rund ${erwarteteTage(x)} Arbeitstage.`) : null;
       teile.push(block([name, g.titel].filter(Boolean).join(': '), g.zu, x, g.felder, extra));
     });
     else if (g.fuer === 'betrieb') {
@@ -142,12 +163,13 @@ function formular(s) {
       const neu = (art, name) => () => { f.betriebe.push({ ...neuerBetrieb(), art, name }); speichere(); zeichne(); };
       teile.push(el('div', { className: 'reihe' }, knopf('Tätigkeit hinzufügen', neu('frei', '')), knopf('Amazon Vine hinzufügen', neu('vine', 'Amazon Vine'), 'zwei')));
     } else {
-      f.kinder.forEach((k, i) => teile.push(block(k.name || `Kind ${i + 1}`, false, k, g.felder,
+      f.kinder.forEach((k, i) => teile.push(block(rufname(k) || `Kind ${i + 1}`, false, k, g.felder,
         knopf('Kind entfernen', () => { f.kinder.splice(i, 1); zielEntfernt(f, 'kind', i); f.ausgeblendet = {}; speichere(); zeichne(); }, 'zwei klein'))));
       if (!f.kinder.length) teile.push(el('p', {}, 'Noch kein Kind eingetragen.'));
       teile.push(knopf('Kind hinzufügen', () => { f.kinder.push(neuesKind()); speichere(); zeichne(); }));
     }
   }
+  if (s.id === 'arbeit') f.personen.slice(0, f.verheiratet ? 2 : 1).forEach((_, i) => teile.push(wkTabelle(i)));
   if (s.id === 'wechsel' && f.wPlan && f.ustStatus !== 'offen') teile.push(wechselTabelle());
   const i = SEITEN.indexOf(s);
   const weiter = SEITEN[i + 1] || ENDE[0];
@@ -180,14 +202,22 @@ function ustJahr() {
       betragZeile('Lieferungen und sonstige Leistungen zu 19 %', `${u.lieferungen.toLocaleString('de-DE')} €`), betragZeile('Unentgeltliche Wertabgaben zu 19 % (Eigenverbrauch)', `${u.wertabgaben.toLocaleString('de-DE')} €`),
       betragZeile('Summe der Steuer', u.steuer), betragZeile('Vorsteuer', -u.vorsteuer), betragZeile('Vorauszahlungssoll', -u.soll),
       betragZeile(u.abschluss < 0 ? 'Erstattung' : 'Abschlusszahlung', Math.abs(u.abschluss), true))),
-    vb || pv ? el('div', {}, el('h3', {}, 'Für die Einkommensteuer und den Wechsel'), el('table', {}, el('tbody', {},
+    vb || pv ? el('div', {}, el('h3', {}, 'Für die Einkommensteuer und den Wechsel'), el('p', { className: 'leise' }, 'Wird bei Vine und Photovoltaik automatisch eingetragen, solange dort nichts anderes steht.'), el('table', {}, el('tbody', {},
       vb ? betragZeile('Vine, Amazon-Wert im Jahr', x.vineWert) : null, vb ? betragZeile('Umsatzsteuer auf Vine, im Steuerjahr gezahlt', x.vineUst) : null,
       pv ? betragZeile('Umsatzsteuer auf Eigenverbrauch', x.pvEigenUst) : null, pv ? betragZeile('Einspeisevergütung', x.pvEinspeisung) : null)),
     el('div', { className: 'reihe' }, knopf('Diese Werte übernehmen', () => {
       if (vb) Object.assign(vb, { vineWert: x.vineWert, vineUst: x.vineUst });
       if (pv) Object.assign(f, { pvEigenUst: x.pvEigenUst, pvEinspeisung: x.pvEinspeisung });
-      speichere(); zeichne(); melde('Übernommen', 'Die Werte stehen jetzt bei Vine und Photovoltaik. Änderst du hier später etwas, übernimm sie noch einmal.');
+      speichere(); zeichne(); melde('Übernommen', 'Die Werte stehen jetzt bei Vine und Photovoltaik.');
     }, 'zwei'))) : null);
+}
+
+/** Übersicht: Was ist zusammengekommen und wirkt es überhaupt? */
+function wkTabelle(i) {
+  const f = fall(), x = f.personen[i], w = werbungskosten(x, PARAMETER[f.jahr], 1 + (f.verheiratet ? 1 : 0) + f.kinder.length);
+  return el('section', { className: 'gruppe', id: `wk${i}` }, el('h2', {}, `Werbungskosten${rufname(x) ? ` ${rufname(x)}` : ''}`), el('table', {}, el('tbody', {},
+    w.posten.map((e) => betragZeile(e.name, e.betrag)), betragZeile('Zusammen', w.gesamt, true), betragZeile('Pauschale, die das Finanzamt sowieso abzieht', w.pausch), betragZeile('Es zählt', w.abzug, true))),
+  el('p', { className: 'leise' }, !x.brutto ? 'Werbungskosten wirken erst, wenn ein Bruttolohn eingetragen ist.' : w.ueberPauschale ? 'Du liegst über der Pauschale. Jeder weitere Euro zählt.' : `Bis zur Pauschale fehlen ${euro(w.pausch - w.imVergleich, 2)}. Weitere Belege wirken erst danach.`));
 }
 
 function wechselTabelle() {
@@ -222,12 +252,13 @@ function seiteErgebnis() {
   const { r } = laufend, f = fall();
   const tab = (zeilen) => el('table', {}, el('tbody', {}, zeilen.filter(Boolean).map(([a, b, s]) => el('tr', { className: s ? 'summe' : '' }, el('th', { scope: 'row' }, a), el('td', {}, euro(b, 2))))));
   const zeile = (a, b) => (Math.round(b * 100) ? [a, b] : null);
+  if (laufend.leer) return [el('h1', {}, `Ergebnis ${f.jahr}`), el('p', {}, 'Hier fehlt noch euer Lohn. Eine Erstattung entsteht aus der Lohnsteuer, die der Arbeitgeber schon abgeführt hat. Solange weder Bruttolohn noch Lohnsteuer eingetragen sind, gibt es nichts zu erstatten.'), knopf('Zum Lohn', () => gehe('lohn'))];
   return [el('h1', {}, `Ergebnis ${f.jahr}`),
     el('p', { className: 'gross' }, euro(Math.abs(r.erstattung), 2)), el('p', {}, r.erstattung >= 0 ? 'bekommst du voraussichtlich zurück.' : 'musst du voraussichtlich nachzahlen.'),
     el('p', { className: 'leise' }, 'Unverbindliche Berechnung. Maßgeblich ist der Steuerbescheid des Finanzamts.'),
     ...r.bescheide.map((b, i) => el('section', { className: 'gruppe' },
-      el('h2', {}, r.art === 'einzel' ? `Bescheid für ${f.personen[i].name || `Person ${i + 1}`}` : 'So kommt es zustande'),
-      tab([...b.wk.map((w, j) => zeile(`Bruttoarbeitslohn${b.wk.length > 1 ? ` ${f.personen[j].name || `Person ${j + 1}`}` : ''}`, b.einkuenfte[j] + w.abzug)),
+      el('h2', {}, r.art === 'einzel' ? `Bescheid für ${rufname(f.personen[i]) || `Person ${i + 1}`}` : 'So kommt es zustande'),
+      tab([...b.wk.map((w, j) => zeile(`Bruttoarbeitslohn${b.wk.length > 1 ? ` ${rufname(f.personen[j]) || `Person ${j + 1}`}` : ''}`, b.einkuenfte[j] + w.abzug)),
         ...b.wk.map((w) => zeile(w.ueberPauschale ? 'Werbungskosten' : 'Werbungskosten (Pauschale)', -w.abzug)),
         ...b.betriebe.flat().map((x) => [`${x.sonstige ? 'Sonstige Einkünfte' : x.gewinn < 0 ? 'Verlust' : 'Gewinn'} ${x.name}`, x.gewinn]), zeile('Freibetrag für kleine Nebeneinkünfte', -b.haerte),
         b.guenstiger ? zeile('Kapitalerträge', b.kapital) : null, zeile('Entlastungsbetrag für Alleinerziehende', -b.alleinerziehend),
@@ -274,6 +305,17 @@ async function einlesen(datei, quelle) {
   if (seite === 'daten') zeichne();
 }
 
+function uebernimmImport(folgejahr) {
+  const { ergebnis: r, aus, quelle, nachname } = einlesung;
+  // Ohne Berichtigung bleibt das Feld leer, damit kein falscher Name in die Erklärung gerät.
+  if (r.defekterName) r.eintraege.forEach((e) => { if (e.k === 'nachname' && e.wert === r.defekterName) e.wert = (nachname || '').trim(); });
+  const f = daten.faelle[r.jahr] || neuerFall(r.jahr), j = r.jahr + 1;
+  daten.faelle[r.jahr] = uebernimmEintraege(f, r.eintraege.filter((e) => !aus.has(e)), r.eintraege);
+  if (quelle) f.dateien[kennung(quelle)] = 'Steuererklärung';
+  if (folgejahr) daten.faelle[j] = daten.faelle[j] ? ergaenze(daten.faelle[j], f) : uebernimm(f, j);
+  daten.jahr = folgejahr ? j : r.jahr; einlesung = null; speichere(); gehe(folgejahr ? 'person' : 'ergebnis');
+}
+
 function einleseBereich() {
   if (einlesung?.status) return el('section', { className: 'gruppe' }, el('h2', {}, 'Steuererklärung aus PDF einlesen'), el('p', { role: 'status' }, einlesung.status));
   if (!einlesung) {
@@ -284,7 +326,7 @@ function einleseBereich() {
   const { ergebnis: r, aus } = einlesung, alt = daten.faelle[r.jahr] || neuerFall(r.jahr);
   const def = (e) => SEITEN.flatMap((s) => s.gruppen).filter((g) => g.fuer === (e.fuer === 'vine' ? 'betrieb' : e.fuer)).flatMap((g) => g.felder).find((d) => d.k === e.k);
   const text = (e, v) => { const d = def(e); return v == null || v === '' || v === 0 ? '–' : typeof v === 'boolean' ? (v ? 'ja' : 'nein') : d.typ === 'datum' ? v.split('-').reverse().join('.') : d.typ === 'euro' ? euro(v, 2) : String(v); };
-  const name = (e) => r.eintraege.find((x) => x.fuer === e.fuer && x.nr === e.nr && x.k === 'name')?.wert;
+  const name = (e) => rufname({ name: r.eintraege.find((x) => x.fuer === e.fuer && x.nr === e.nr && x.k === 'name')?.wert });
   const gruppen = new Map();
   for (const e of r.eintraege) {
     const g = { fall: 'Allgemein', person: name(e) || `Person ${e.nr + 1}`, kind: `Kind: ${name(e) || e.nr + 1}`, vine: 'Amazon Vine' }[e.fuer];
@@ -293,6 +335,8 @@ function einleseBereich() {
   return el('section', { className: 'gruppe', id: 'vorschau' }, el('h2', {}, `Erkannt: Steuererklärung ${r.jahr}`),
     el('p', {}, `Vergleiche die Werte mit deinem PDF. Entferne das Häkchen bei allem, was nicht übernommen werden soll. Angehakte Werte ersetzen deine Eingaben für ${r.jahr}.`),
     ...r.hinweise.map((h) => el('p', { className: 'hinweis' }, h)),
+    r.defekterName ? el('div', { className: 'feld' }, el('label', { htmlFor: 'nachname' }, 'Nachname', el('small', {}, `Im PDF steht er fehlerhaft als „${r.defekterName}“. Schreib ihn hier richtig, dann stimmt er bei allen.`)),
+      el('input', { id: 'nachname', value: einlesung.nachname || '', oninput: (x) => { einlesung.nachname = x.target.value; } })) : null,
     ...[...gruppen].flatMap(([g, l]) => [el('h3', {}, g), el('table', { className: 'elster' }, el('tbody', {}, l.map((e) => {
       const vorher = text(e, bisher(alt, e, r.eintraege)), neu = text(e, e.wert), label = def(e).label;
       return el('tr', {}, el('td', {}, el('input', { type: 'checkbox', checked: !aus.has(e), 'aria-label': `${label} übernehmen`, onchange: (x) => { if (x.target.checked) aus.delete(e); else aus.add(e); } })),
@@ -300,11 +344,8 @@ function einleseBereich() {
     })))]),
     r.rest.length ? el('div', {}, el('h3', {}, 'Nicht übernommen'), el('p', { className: 'leise' }, 'Dafür gibt es kein passendes Feld. Prüfe, ob du etwas davon selbst eintragen willst.'),
       el('table', {}, el('tbody', {}, r.rest.map((x) => el('tr', {}, el('th', { scope: 'row' }, `${x.wo}: ${x.label}`), el('td', {}, x.wert)))))) : null,
-    el('div', { className: 'reihe' }, knopf(`In ${r.jahr} übernehmen`, () => {
-      daten.faelle[r.jahr] = uebernimmEintraege(alt, r.eintraege.filter((e) => !aus.has(e)), r.eintraege);
-      if (einlesung.quelle) daten.faelle[r.jahr].dateien[kennung(einlesung.quelle)] = 'Steuererklärung';
-      daten.jahr = r.jahr; einlesung = null; speichere(); gehe('ergebnis');
-    }), knopf('Verwerfen', () => { einlesung = null; zeichne(); }, 'zwei')));
+    el('div', { className: 'reihe' }, knopf(`In ${r.jahr} übernehmen`, () => uebernimmImport(false)),
+      JAHRE.includes(r.jahr + 1) ? knopf(`Übernehmen und ${r.jahr + 1} vorbereiten`, () => uebernimmImport(true), 'zwei') : null, knopf('Verwerfen', () => { einlesung = null; zeichne(); }, 'zwei')));
 }
 
 // ---------- Belege und Arbeitsordner ----------
@@ -432,8 +473,9 @@ function seiteDaten() {
         return 'Deine Daten sind wieder da.';
       }), 'zwei')) : el('p', {}, 'Sicherungen gibt es nur im installierten Programm.'),
     einleseBereich(),
-    andere.length ? el('section', { className: 'gruppe' }, el('h2', {}, 'Stammdaten übernehmen'), el('p', {}, `Ersetzt alle Eingaben für ${f.jahr} durch Namen, Kinder, Arbeitsweg und ähnliche Angaben aus dem gewählten Jahr. Beträge bleiben leer.`),
-      andere.map((j) => knopf(`Aus ${j} übernehmen`, () => { const d = $('dialog'); d.replaceChildren(el('h2', {}, `Eingaben für ${f.jahr} ersetzen?`), el('p', {}, 'Das lässt sich nicht rückgängig machen.'), el('div', { className: 'reihe' }, knopf('Ersetzen', () => { daten.faelle[f.jahr] = uebernimm(daten.faelle[j], f.jahr); speichere(); d.close(); gehe('person'); }), knopf('Abbrechen', () => d.close(), 'zwei'))); d.showModal(); }, 'zwei'))) : null];
+    andere.length ? el('section', { className: 'gruppe' }, el('h2', {}, 'Stammdaten übernehmen'), el('p', {}, `Namen, Anschrift, Kinder, Arbeitsweg und ähnliche Angaben aus einem anderen Jahr. „Ergänzen“ füllt nur leere Felder in ${f.jahr}. „Alles ersetzen“ löscht vorher deine Eingaben für ${f.jahr}.`),
+      andere.map((j) => knopf(`Aus ${j} ergänzen`, () => { ergaenze(f, daten.faelle[j]); speichere(); gehe('person'); })), ' ',
+      andere.map((j) => knopf(`Alles aus ${j} ersetzen`, () => { const d = $('dialog'); d.replaceChildren(el('h2', {}, `Eingaben für ${f.jahr} ersetzen?`), el('p', {}, 'Das lässt sich nicht rückgängig machen.'), el('div', { className: 'reihe' }, knopf('Ersetzen', () => { daten.faelle[f.jahr] = uebernimm(daten.faelle[j], f.jahr); speichere(); d.close(); gehe('person'); }), knopf('Abbrechen', () => d.close(), 'zwei'))); d.showModal(); }, 'zwei'))) : null];
 }
 
 // ---------- Ablauf ----------

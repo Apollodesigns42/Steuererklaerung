@@ -1,3 +1,4 @@
+import { umsatzsteuer } from './umsatzsteuer.js';
 const n = (x) => +x || 0;
 const pos = (x) => Math.max(0, x);
 const rund = (x) => Math.round((x + Number.EPSILON) * 100) / 100;
@@ -108,10 +109,13 @@ export function wechsel(f, betriebe, grenzsteuer) {
   const umsatz = betriebe.reduce((s, b) => s + n(b.einnahmen) + n(b.vineErloes), 0) + n(f.pvEinspeisung);
   const vine = betriebe.reduce((s, b) => s + vineAnsatz(b), 0);
   // Gezahlter Betrag, sonst Schätzung.
-  const vineUst = betriebe.filter(vineMitUst).reduce((s, b) => s + (n(b.vineUst) || ustAnteil(vineAnsatz(b))), 0);
-  const vineOffen = betriebe.reduce((s, b) => s + (vineMitUst(b) ? 0 : vineAnsatz(b)), 0);
+  // Stehen Quartale zur Verfügung, zählt die richtig berechnete Steuer, nicht die gemeldete.
+  const q = zuKlein && f.quartale ? umsatzsteuer(f).quartale : [], ausQ = (k) => q.reduce((s, x) => s + x[k], 0) * 0.19;
+  const vineQ = ausQ('vine');
+  const vineUst = vineQ || betriebe.filter(vineMitUst).reduce((s, b) => s + (n(b.vineUst) || ustAnteil(vineAnsatz(b))), 0);
+  const vineOffen = betriebe.reduce((s, b) => s + (vineQ || vineMitUst(b) ? 0 : vineAnsatz(b)), 0);
   const miete = f.pvModell === 'miete';
-  const mietVorsteuer = miete ? n(f.pvMieteUst) * 12 : 0, eigenUst = n(f.pvEigenUst);
+  const mietVorsteuer = miete ? n(f.pvMieteUst) * 12 : 0, eigenUst = ausQ('eigen') || n(f.pvEigenUst);
   // § 15a UStG: nur Gegenstände mit mehr als 1.000 € Vorsteuer (§ 44 UStDV), fünf Jahre ab Nutzung
   const gueter = betriebe.flatMap((b) => (b.anlagen || []).map((a) => ({ ...a, name: a.name || 'Anschaffung' })));
   // Eine Miete ist mit jedem Monat verbraucht, daran gibt es nichts zu berichtigen.
@@ -136,7 +140,7 @@ export function wechsel(f, betriebe, grenzsteuer) {
     kaufVorsteuer: rund(kaufVorsteuer), kaufVorteil: rund(kaufVorsteuer * (1 - grenzsteuer)),
     offeneAuftraege: rund(ustAnteil(f.wOffen) * (1 - grenzsteuer)), ustPrivat: rund(ustPrivat), vorsteuerLaufend: rund(vorsteuerLaufend),
     mietVorsteuer: rund(mietVorsteuer), eigenUst: rund(eigenUst), vineUst: rund(vineUst), vineSteuer: rund(vineUst * grenzsteuer), // gezahlte Umsatzsteuer mindert den Gewinn
-   
+    ausQuartalen: vineQ > 0, letztesQuartalFehlt: vineQ > 0 && !q[3].vine, eigenFehlt: zuKlein && miete && !eigenUst,
     saldo: rund((vorsteuerLaufend + mietVorsteuer - ustPrivat - eigenUst - vineUst * (1 - grenzsteuer)) * (zuKlein ? -1 : 1)), vineOffen, vineRisiko: rund(ustAnteil(vineOffen)),
   };
 }

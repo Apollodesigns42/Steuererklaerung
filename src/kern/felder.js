@@ -5,6 +5,10 @@ const z = (k, label, hilfe, x) => ({ k, label, hilfe, typ: 'zahl', ...x });
 const b = (k, label, hilfe, x) => ({ k, label, hilfe, typ: 'ja', ...x });
 const w = (k, label, optionen, hilfe, x) => ({ k, label, optionen, hilfe, typ: 'wahl', ...x });
 const S = { stamm: true };
+/** Erster Vorname für kurze Überschriften. */
+export const rufname = (x) => String(x?.name || '').trim().split(/\s+/)[0];
+/** Geburtsjahr, auch aus Dateien älterer Versionen. */
+export const geburtsjahr = (x) => Number(String(x.geburt || '').slice(0, 4)) || +x.geburtsjahr || 0;
 
 export const SEITEN = [
   { id: 'person', titel: 'Über dich', gruppen: [
@@ -12,11 +16,15 @@ export const SEITEN = [
       w('bundesland', 'Bundesland', LAENDER.map((l) => [l, l]), 'Bestimmt den Kirchensteuersatz.', S),
       b('verheiratet', 'Verheiratet oder verpartnert und zusammenlebend', 'Wir vergleichen dann automatisch gemeinsame und getrennte Abgabe.', S),
       b('alleinerziehend', 'Alleinerziehend', 'Du lebst mit mindestens einem Kind und ohne weitere erwachsene Person im Haushalt.', { ...S, wenn: (o) => !o.verheiratet }),
+      { k: 'strasse', label: 'Straße und Hausnummer', typ: 'text', ...S }, { k: 'plz', label: 'Postleitzahl', typ: 'text', ...S }, { k: 'ort', label: 'Wohnort', typ: 'text', ...S },
+      { k: 'finanzamt', label: 'Zuständiges Finanzamt', typ: 'text', ...S },
+      { k: 'steuernummer', label: 'Steuernummer für die Einkommensteuer', hilfe: 'Steht oben auf deinem Steuerbescheid.', typ: 'text', ...S },
       w('wohnen', 'Du wohnst', [['miete', 'zur Miete'], ['eigentum', 'im Eigentum']], '', S),
     ] },
     { fuer: 'person', felder: [
-      { k: 'name', label: 'Vorname', typ: 'text', ...S },
-      z('geburtsjahr', 'Geburtsjahr', '', S),
+      { k: 'name', label: 'Vorname(n)', typ: 'text', ...S }, { k: 'nachname', label: 'Nachname', typ: 'text', ...S },
+      { k: 'geburt', label: 'Geburtsdatum', typ: 'datum', ...S },
+      { k: 'idnr', label: 'Steuer-Identifikationsnummer', typ: 'text', ...S }, { k: 'beruf', label: 'Ausgeübter Beruf', typ: 'text', ...S },
       b('kirche', 'Kirchensteuerpflichtig', '', S),
       w('steuerklasse', 'Steuerklasse', ['1', '2', '3', '4', '4F', '5'].map((s) => [s, s === '4F' ? '4 mit Faktor' : s]), '', S),
       b('mehrereJobs', 'Mehrere Arbeitgeber gleichzeitig (Steuerklasse 6)'),
@@ -28,34 +36,43 @@ export const SEITEN = [
   ] },
   { id: 'lohn', titel: 'Lohn', text: 'Die Zahlen stehen auf deiner Lohnsteuerbescheinigung. Hattest du mehrere, trage die Summe ein.', gruppen: [
     { fuer: 'person', felder: [
+      { k: 'arbeitgeber', label: 'Arbeitgeber', hilfe: 'Nur für deine Übersicht. Mehrere mit Komma trennen.', typ: 'text', ...S },
       e('brutto', 'Bruttoarbeitslohn', 'Zeile 3'),
       e('lohnsteuer', 'Lohnsteuer', 'Zeile 4'),
       e('soli', 'Solidaritätszuschlag', 'Zeile 5'),
       e('kirchensteuer', 'Kirchensteuer', 'Zeile 6 (und 7)'),
+      e('mehrjahr', 'Arbeitslohn für mehrere Jahre, Abfindung', 'Zeile 10. Der Betrag ist in Zeile 3 schon enthalten, zieh ihn dort nicht ab.'),
       e('rvAg', 'Rentenversicherung, Arbeitgeberanteil', 'Zeile 22'),
       e('rvAn', 'Rentenversicherung, dein Anteil', 'Zeile 23'),
-      e('kv', 'Krankenversicherung', 'Zeile 25, bei privater Versicherung der Basisbeitrag abzüglich Arbeitgeberzuschuss'),
-      e('pv', 'Pflegeversicherung', 'Zeile 26'),
+      e('kvAg', 'Zuschuss des Arbeitgebers zur Krankenversicherung', 'Zeile 24a oder 24b. Oft leer.'),
+      e('pvAg', 'Zuschuss des Arbeitgebers zur Pflegeversicherung', 'Zeile 24c. Oft leer.'),
+      e('kv', 'Krankenversicherung', 'Zeile 25, voller Betrag. Den Zuschuss zieht das Programm ab. Bei privater Versicherung der Basisbeitrag.'),
+      e('pv', 'Pflegeversicherung', 'Zeile 26, voller Betrag'),
       e('av', 'Arbeitslosenversicherung', 'Zeile 27'),
       b('kvOhneKrankengeld', 'Privat oder ohne Krankengeldanspruch versichert', '', S),
-      e('lohnersatz', 'Eltern-, Kinderkranken-, Kranken-, Arbeitslosen- oder Kurzarbeitergeld', 'Steuerfrei, erhöht aber deinen Steuersatz.'),
     ] },
     { fuer: 'fall', felder: [e('vorauszahlungen', 'Geleistete Einkommensteuer-Vorauszahlungen')] },
   ] },
-  { id: 'arbeit', titel: 'Arbeit und Weg', gruppen: [
-    { titel: 'Arbeitstage', fuer: 'person', felder: [
+  { id: 'ersatz', titel: 'Elterngeld, Krankengeld und Co.', text: 'Diese Leistungen sind steuerfrei, erhöhen aber den Steuersatz auf euer übriges Einkommen. Die Beträge stehen in den Bescheinigungen von Krankenkasse, Elterngeldstelle oder Agentur für Arbeit.', gruppen: [{ fuer: 'person', felder: [
+    e('elterngeld', 'Elterngeld'), e('mutterschaftsgeld', 'Mutterschaftsgeld und Zuschuss des Arbeitgebers', 'Den Zuschuss findest du in Zeile 15 der Lohnsteuerbescheinigung.'),
+    e('krankengeld', 'Krankengeld'), e('kinderkrankengeld', 'Kinderkrankengeld'), e('arbeitslosengeld', 'Arbeitslosengeld', 'Nur Arbeitslosengeld I, kein Bürgergeld.'),
+    e('kurzarbeitergeld', 'Kurzarbeitergeld', 'Zeile 15 der Lohnsteuerbescheinigung'), e('lohnersatz', 'Andere Leistungen', 'z. B. Insolvenzgeld, Verdienstausfall. Was oben schon steht, hier nicht noch einmal eintragen.'),
+  ] }] },
+  { id: 'arbeit', titel: 'Werbungskosten', text: 'Alles, was du für deinen Job ausgibst. Ohne Nachweis zieht das Finanzamt 1.230 € pro Person ab. Erst was darüber liegt, bringt zusätzlich Geld.', gruppen: [
+    { titel: 'Arbeitstage und Arbeitsweg', fuer: 'person', felder: [
       z('wochentage', 'Arbeitstage pro Woche', '', S),
       z('urlaub', 'Urlaubstage im Jahr', '', S),
       z('krank', 'Krankheitstage und andere Fehltage'),
       z('wegTage', 'Tage, an denen du zur Arbeit gefahren bist'),
       z('homeofficeTage', 'Tage im Homeoffice', 'Tage, an denen du überwiegend zu Hause gearbeitet hast.'),
       z('wegKm', 'Einfache Entfernung in km', 'Kürzeste Straßenverbindung, nur volle Kilometer.', S),
+      { k: 'arbeitsort', label: 'Anschrift der ersten Tätigkeitsstätte', hilfe: 'ELSTER fragt danach.', typ: 'text', ...S },
       b('wegAuto', 'Mit dem eigenen oder überlassenen Auto', 'Ohne Auto ist die Pauschale auf 4.500 € begrenzt.', S),
       e('oepnvKosten', 'Tickets für Bus und Bahn im Jahr'),
       e('wegErstattung', 'Fahrtkostenzuschuss des Arbeitgebers', 'Zeilen 17 und 18 der Lohnsteuerbescheinigung.'),
     ] },
     { titel: 'Weitere Ausgaben für den Job', fuer: 'person', felder: [
-      e('arbeitsmittel', 'Arbeitsmittel', 'Laptop, Schreibtisch, Fachbücher, Arbeitskleidung: der berufliche Anteil.'),
+      e('arbeitsmittel', 'Arbeitsmittel', 'Laptop, Schreibtisch, Fachbücher, Arbeitskleidung: der berufliche Anteil. Bis 110 € verlangen viele Finanzämter keine Belege. Trage das nur ein, wenn du solche Ausgaben hattest.'),
       e('fortbildung', 'Fortbildung'),
       e('gewerkschaft', 'Gewerkschaft oder Berufsverband'),
       e('bewerbung', 'Bewerbungen'),
@@ -91,8 +108,8 @@ export const SEITEN = [
   ] }] },
   { id: 'betrieb', titel: 'Selbstständigkeit und Vine', text: 'Lege jede Tätigkeit einzeln an. Amazon Vine bekommt einen eigenen Eintrag. Als Kleinunternehmer trägst du alle Beträge brutto ein. In der Regelbesteuerung trägst du sie netto ein und die Umsatzsteuer in den eigenen Feldern.', gruppen: [{ fuer: 'betrieb', felder: [
     { k: 'name', label: 'Bezeichnung', typ: 'text', ...S },
-    w('art', 'Art der Tätigkeit', [['frei', 'Freiberuflich (Anlage S)'], ['gewerbe', 'Gewerbe (Anlage G)'], ['vineSo', 'Amazon Vine als sonstige Einkünfte (Anlage SO)'], ['vine', 'Amazon Vine als Gewerbe (Anlage G)']], 'Bleib bei der Einordnung aus deinem letzten Steuerbescheid.', S),
-    w('person', 'Gehört zu', [['0', 'Person 1'], ['1', 'Person 2']], '', { ...S, wenn: (o, f) => f.verheiratet }),
+    w('art', 'Art der Tätigkeit', [['frei', 'Freiberuflich (Anlage S)'], ['gewerbe', 'Gewerbe (Anlage G)'], ['vineSo', 'Amazon Vine als sonstige Einkünfte (Anlage SO)'], ['vine', 'Amazon Vine als Gewerbe (Anlage G)']], 'Bleib bei der Einordnung aus deinem letzten Steuerbescheid.', { ...S, nur: (o, w) => w.startsWith('vine') === String(o.art).startsWith('vine') }),
+    w('person', 'Gehört zu', [['0', 'Person 1'], ['1', 'Person 2']], '', { ...S, wenn: (o, f) => f.verheiratet, titel: (w, f) => rufname(f.personen[w]) }),
     e('einnahmen', 'Einnahmen', 'Zahlungseingänge im Steuerjahr. Ohne Photovoltaik und ohne Vine-Produkte.', { wenn: (o) => o.art !== 'vineSo' }),
     e('ustEin', 'Vereinnahmte Umsatzsteuer', 'Von Kunden erhalten. Ohne Photovoltaik.', { wenn: (o, f) => f.ustStatus === 'regel' && o.art !== 'vineSo' }),
     e('ustErstattet', 'Umsatzsteuer vom Finanzamt erstattet', 'Im Steuerjahr eingegangen. Ohne den Anteil der Photovoltaik.', { wenn: (o, f) => f.ustStatus === 'regel' && o.art !== 'vineSo' }),
@@ -143,7 +160,8 @@ export const SEITEN = [
     b('bezahlt', 'Bis zum 10. Januar des Folgejahres bezahlt', 'Dann zählt die Zahlung bei der Einkommensteuer noch für dieses Jahr.', { wenn: (o) => o.nr === 4 }),
   ] }] },
   { id: 'kinder', titel: 'Kinder', gruppen: [{ fuer: 'kind', felder: [
-    { k: 'name', label: 'Vorname', typ: 'text', ...S },
+    { k: 'name', label: 'Vorname(n)', typ: 'text', ...S }, { k: 'nachname', label: 'Nachname', typ: 'text', ...S },
+    { k: 'idnr', label: 'Steuer-Identifikationsnummer', typ: 'text', ...S },
     { k: 'geburt', label: 'Geburtsdatum', typ: 'datum', ...S },
     b('inAusbildung', 'Über 18 und in Ausbildung, Studium oder Freiwilligendienst', '', S),
     b('auswaerts', 'Wohnt für die Ausbildung auswärts', '', { ...S, wenn: (o) => o.inAusbildung }),
@@ -237,4 +255,31 @@ export function uebernimm(alt, jahr) {
   // Anschaffungen wandern mit, weil sie über mehrere Jahre abgeschrieben werden.
   neu.betriebe = (alt.betriebe || []).map((x) => ({ ...stamm('betrieb', x, neuerBetrieb()), anlagen: structuredClone(x.anlagen || []) }));
   return neu;
+}
+
+/** Findet dasselbe Kind in einem anderen Jahr. */
+export const gleichesKind = (liste, k) => liste.find((x) => (k.geburt && x.geburt === k.geburt) || (rufname(k) && rufname(x) === rufname(k) && (!x.geburt || !k.geburt)));
+
+/** Füllt nur leere Stammdaten aus einem anderen Jahr. Vorhandene Eingaben und Häkchen bleiben. */
+export function ergaenze(ziel, quelle) {
+  const leerwert = { fall: neuerFall(ziel.jahr), person: neuePerson(), kind: neuesKind() };
+  const fuelle = (fuer, von, nach) => {
+    const felder = SEITEN.flatMap((s) => s.gruppen).filter((g) => g.fuer === fuer).flatMap((g) => g.felder).filter((f) => f.stamm);
+    // Häkchen nur übernehmen, wenn dort noch gar nichts eingetragen war. Sonst wäre „nein“ von „nicht beantwortet“ nicht zu unterscheiden.
+    const unberuehrt = felder.every((f) => nach[f.k] === leerwert[fuer][f.k]);
+    if (unberuehrt) for (const f of felder) if (f.typ === 'ja') nach[f.k] = von[f.k];
+    for (const s of SEITEN) for (const g of s.gruppen) if (g.fuer === fuer) for (const f of g.felder) {
+      if (!f.stamm || f.typ === 'ja') continue;
+      const kuerzer = f.typ === 'text' && nach[f.k] && String(von[f.k]).startsWith(`${nach[f.k]} `); // „Max“ → „Max Moritz“
+      if (kuerzer || nach[f.k] === leerwert[fuer][f.k]) nach[f.k] = von[f.k];
+    }
+  };
+  fuelle('fall', quelle, ziel);
+  if (!ziel.betriebe.length) ziel.betriebe = uebernimm(quelle, ziel.jahr).betriebe;
+  ziel.personen.forEach((x, i) => fuelle('person', quelle.personen[i], x));
+  for (const k of quelle.kinder) {
+    const da = gleichesKind(ziel.kinder, k);
+    if (da) fuelle('kind', k, da); else ziel.kinder.push(uebernimm({ ...neuerFall(ziel.jahr), kinder: [k] }, ziel.jahr).kinder[0]);
+  }
+  return ziel;
 }
