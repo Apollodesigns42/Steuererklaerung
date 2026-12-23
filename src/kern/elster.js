@@ -58,6 +58,11 @@ export function elsterListe(fall, ergebnis) {
   });
 
   ergebnis.bescheide.flatMap((b) => b.betriebe).forEach((l, i) => l.forEach((b, j) => {
+    if (b.sonstige) {
+      blatt(`so${i}-${j}`, `Anlage SO: ${b.name}${wer(i)}`, [['Einnahmen aus Leistungen', b.einnahmen], ['Werbungskosten', b.ausgaben], ['Einkünfte', b.ueberschuss]],
+        'Unter „Leistungen“, Bezeichnung zum Beispiel „Produkttests Amazon Vine“. Weise auf den abgestimmten Wertansatz hin, falls du nicht 100 % ansetzt.');
+      return;
+    }
     const id = `eur${i}-${j}`;
     blatt(id, `Anlage EÜR: ${b.name}${wer(i)}`, [
       ...b.ein.map((x) => [x.name, x.betrag]), ...b.aus.map((x) => [x.name, x.betrag]), ['Gewinn oder Verlust', b.gewinn],

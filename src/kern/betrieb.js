@@ -25,8 +25,22 @@ export function afa(a, jahr) {
   return 0;
 }
 
+/** Angesetzter Wert der Vine-Produkte. Manche Finanzämter lassen bei Anlage SO einen Prozentsatz zu. */
+export const vineAnsatz = (b) => (b.art === 'vine' ? n(b.vineWert) : b.art === 'vineSo' ? n(b.vineWert) * (Math.min(n(b.vineAnteil), 100) / 100) : 0);
+
+/** Vine als sonstige Einkünfte, § 22 Nr. 3 EStG: Freigrenze unter 256 €, keine Verluste. */
+function sonstigeEinkuenfte(b) {
+  const ein = [{ name: 'Einnahmen aus Leistungen (Vine)', betrag: rund(vineAnsatz(b) + n(b.einnahmen)) }].filter((x) => x.betrag);
+  const aus = [{ name: 'Umsatzsteuer auf Vine', betrag: rund(n(b.vineUst)) }, { name: 'Übrige Werbungskosten', betrag: rund(n(b.sonstige)) }].filter((x) => x.betrag);
+  const sum = (l) => l.reduce((s, x) => s + x.betrag, 0);
+  const ueberschuss = rund(sum(ein) - sum(aus));
+  return { name: b.name || 'Amazon Vine', art: b.art, sonstige: true, gewerblich: false, ein, aus, einnahmen: sum(ein), ausgaben: sum(aus),
+    ueberschuss, gewinn: ueberschuss < 256 ? 0 : ueberschuss, homeoffice: 0, iab: 0, vine: null, messbetrag: 0, gewerbesteuer: 0 };
+}
+
 /** Überschussrechnung eines Betriebs. hoFrei = noch nicht verbrauchte Homeoffice-Pauschale der Person. */
 export function gewinn(b, jahr, hoFrei = HOMEOFFICE.max, regel = false) {
+  if (b.art === 'vineSo') return sonstigeEinkuenfte(b);
   const ein = [], aus = [];
   const add = (l, name, betrag) => { if (betrag) l.push({ name, betrag: rund(betrag) }); };
   add(ein, 'Einnahmen', n(b.einnahmen));
@@ -86,10 +100,17 @@ export function pvFrei(f) {
 export function wechsel(f, betriebe, grenzsteuer) {
   const start = f.jahr + 1, zuKlein = f.ustStatus === 'regel';
   const umsatz = betriebe.reduce((s, b) => s + n(b.einnahmen) + n(b.vineErloes), 0) + n(f.pvEinspeisung);
-  const vine = betriebe.reduce((s, b) => s + (b.art === 'vine' ? n(b.vineWert) : 0), 0);
+  const vine = betriebe.reduce((s, b) => s + vineAnsatz(b), 0);
+  // Bei Anlage SO ist die Umsatzsteuer auf Vine bereits gelebte Praxis: gezahlter Betrag, sonst Schätzung.
+  const vineSo = betriebe.filter((b) => b.art === 'vineSo');
+  const vineUst = vineSo.reduce((s, b) => s + (n(b.vineUst) || ustAnteil(vineAnsatz(b))), 0);
+  const vineOffen = betriebe.reduce((s, b) => s + (b.art === 'vine' ? n(b.vineWert) : 0), 0);
+  const miete = f.pvModell === 'miete';
+  const mietVorsteuer = miete ? n(f.pvMieteUst) * 12 : 0, eigenUst = n(f.pvEigenUst);
   // § 15a UStG: nur Gegenstände mit mehr als 1.000 € Vorsteuer (§ 44 UStDV), fünf Jahre ab Nutzung
   const gueter = betriebe.flatMap((b) => (b.anlagen || []).map((a) => ({ ...a, name: a.name || 'Anschaffung' })));
-  if (n(f.pvPreis) && f.pvDatum) gueter.push({ name: 'Photovoltaikanlage', preis: f.pvPreis, ust: f.pvUst, datum: f.pvDatum, nutzungsdauer: 20, anteil: 100, vorsteuer: f.pvVorsteuer });
+  // Eine Miete ist mit jedem Monat verbraucht, daran gibt es nichts zu berichtigen.
+  if (!miete && n(f.pvPreis) && f.pvDatum) gueter.push({ name: 'Photovoltaikanlage', preis: f.pvPreis, ust: f.pvUst, datum: f.pvDatum, nutzungsdauer: 20, anteil: 100, vorsteuer: f.pvVorsteuer });
   // Zu Kleinunternehmer: erstattete Vorsteuer anteilig zurück. Zu Regelbesteuerung: nicht erstattete anteilig holen.
   const berichtigung = gueter.filter((a) => !!a.vorsteuer === zuKlein).map((a) => {
     const vorsteuer = ustAnteil(a.preis, a.ust) * (n(a.anteil) / 100);
@@ -109,6 +130,7 @@ export function wechsel(f, betriebe, grenzsteuer) {
     berichtigungJahr: rund(berichtigung.reduce((s, x) => s + x.erstesJahr, 0)),
     kaufVorsteuer: rund(kaufVorsteuer), kaufVorteil: rund(kaufVorsteuer * (1 - grenzsteuer)),
     offeneAuftraege: rund(ustAnteil(f.wOffen) * (1 - grenzsteuer)), ustPrivat: rund(ustPrivat), vorsteuerLaufend: rund(vorsteuerLaufend),
-    saldo: rund((vorsteuerLaufend - ustPrivat) * (zuKlein ? -1 : 1)), vineRisiko: rund(ustAnteil(vine)),
+    mietVorsteuer: rund(mietVorsteuer), eigenUst: rund(eigenUst), vineUst: rund(vineUst),
+    saldo: rund((vorsteuerLaufend + mietVorsteuer - ustPrivat - eigenUst - vineUst) * (zuKlein ? -1 : 1)), vineOffen, vineRisiko: rund(ustAnteil(vineOffen)),
   };
 }

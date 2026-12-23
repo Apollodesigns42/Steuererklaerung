@@ -118,15 +118,16 @@ function formular(s) {
     });
     else if (g.fuer === 'betrieb') {
       f.betriebe.forEach((x, i) => {
-        const anlagen = el('div', {}, el('h3', {}, 'Anschaffungen'), el('p', { className: 'leise' }, 'Geräte, Möbel und Computer, auch aus Vorjahren. Bis 800 € netto zählen sie sofort voll.'),
+        const weg = knopf('Eintrag entfernen', () => { f.betriebe.splice(i, 1); f.ausgeblendet = {}; speichere(); zeichne(); }, 'zwei');
+        const anlagen = x.art === 'vineSo' ? el('div', { className: 'reihe' }, weg) : el('div', {}, el('h3', {}, 'Anschaffungen'), el('p', { className: 'leise' }, 'Geräte, Möbel und Computer, auch aus Vorjahren. Bis 800 € netto zählen sie sofort voll.'),
           x.anlagen.map((a, j) => el('fieldset', {}, el('legend', {}, a.name || `Anschaffung ${j + 1}`), ANLAGE.filter((d) => !d.wenn || d.wenn(a, f)).map((d) => feld(a, d, zeichne)),
             knopf('Anschaffung entfernen', () => { x.anlagen.splice(j, 1); speichere(); zeichne(); }, 'zwei klein'))),
           el('div', { className: 'reihe' }, knopf('Anschaffung hinzufügen', () => { x.anlagen.push({ ...neueAnlage(), vorsteuer: f.ustStatus === 'regel' }); speichere(); zeichne(); }, 'zwei'),
-            knopf('Tätigkeit entfernen', () => { f.betriebe.splice(i, 1); f.ausgeblendet = {}; speichere(); zeichne(); }, 'zwei')));
+            weg));
         teile.push(block(x.name || `Tätigkeit ${i + 1}`, false, x, g.felder, anlagen));
       });
       const neu = (art, name) => () => { f.betriebe.push({ ...neuerBetrieb(), art, name }); speichere(); zeichne(); };
-      teile.push(el('div', { className: 'reihe' }, knopf('Tätigkeit hinzufügen', neu('frei', '')), knopf('Amazon Vine hinzufügen', neu('vine', 'Amazon Vine'), 'zwei')));
+      teile.push(el('div', { className: 'reihe' }, knopf('Tätigkeit hinzufügen', neu('frei', '')), knopf('Amazon Vine hinzufügen', neu('vineSo', 'Amazon Vine'), 'zwei')));
     } else {
       f.kinder.forEach((k, i) => teile.push(block(k.name || `Kind ${i + 1}`, false, k, g.felder,
         knopf('Kind entfernen', () => { f.kinder.splice(i, 1); f.ausgeblendet = {}; speichere(); zeichne(); }, 'zwei klein'))));
@@ -143,14 +144,17 @@ function formular(s) {
 
 function wechselTabelle() {
   const f = fall(), w = wechsel(f, f.betriebe, 0);
-  const z = (a, b, s) => el('tr', { className: s ? 'summe' : '' }, el('th', { scope: 'row' }, a), el('td', {}, euro(b)));
+  const z = (a, b, s) => (b || s) && el('tr', { className: s ? 'summe' : '' }, el('th', { scope: 'row' }, a), el('td', {}, euro(b)));
   return el('section', { className: 'gruppe', id: 'wtab' }, el('h2', {}, `${w.zuKlein ? 'Regelbesteuerung → Kleinunternehmer' : 'Kleinunternehmer → Regelbesteuerung'} zum 1.1.${w.start}`), el('table', {}, el('tbody', {},
-    z(`Umsatz ${f.jahr} ohne Vine-Produkte (Grenze 25.000 €)`, w.umsatz), w.vine ? z('Umsatz mit Vine-Produkten', w.umsatzMitVine) : null,
+    z(`Umsatz ${f.jahr} ohne Vine-Produkte (Grenze 25.000 €)`, w.umsatz), w.vine ? z('Umsatz mit angesetzten Vine-Produkten', w.umsatzMitVine) : null,
     z(`Einmalig: Vorsteuer aus geplanten Käufen, nur bei Lieferung ${w.zuKlein ? f.jahr : `ab ${w.start}`}`, w.kaufVorsteuer),
     w.zuKlein ? z('Über die Restjahre: Rückzahlung von Vorsteuer, bis zu', -w.berichtigungSumme) : z('Über die Restjahre: Vorsteuer aus früheren Käufen, bis zu', w.berichtigungSumme),
     w.zuKlein ? z('Pro Jahr: entfallende Vorsteuer aus laufenden Kosten', -w.vorsteuerLaufend) : z('Pro Jahr: Vorsteuer aus laufenden Kosten', w.vorsteuerLaufend),
     w.zuKlein ? z('Pro Jahr: gesparte Umsatzsteuer bei gleichen Preisen', w.ustPrivat) : z('Pro Jahr: Umsatzsteuer, die du bei gleichen Preisen selbst trägst', -w.ustPrivat),
-    z('Pro Jahr unterm Strich, ohne Vine', w.saldo, true), w.vine ? z(w.zuKlein ? `Nur noch ${f.jahr}: mögliches Risiko durch Vine` : 'Pro Jahr: mögliches Risiko durch Vine', -w.vineRisiko) : null)),
+    w.vineUst ? z(w.zuKlein ? 'Pro Jahr: gesparte Umsatzsteuer auf Vine' : 'Pro Jahr: Umsatzsteuer auf Vine', w.zuKlein ? w.vineUst : -w.vineUst) : null,
+    w.eigenUst ? z('Pro Jahr: gesparte Umsatzsteuer auf Eigenverbrauch', w.eigenUst) : null,
+    w.mietVorsteuer ? z(w.zuKlein ? 'Pro Jahr: entfallende Vorsteuer aus der Anlagenmiete' : 'Pro Jahr: Vorsteuer aus der Anlagenmiete', w.zuKlein ? -w.mietVorsteuer : w.mietVorsteuer) : null,
+    z('Pro Jahr unterm Strich', w.saldo, true), w.vineOffen ? z(w.zuKlein ? `Nur noch ${f.jahr}: mögliches Risiko durch Vine` : 'Pro Jahr: mögliches Risiko durch Vine', -w.vineRisiko) : null)),
   el('p', { className: 'leise' }, 'Bei Geschäftskunden, die selbst Vorsteuer abziehen, kommt die Umsatzsteuer auf deinen Preis obendrauf und kostet dich nichts.'));
 }
 
@@ -176,7 +180,7 @@ function seiteErgebnis() {
       el('h2', {}, r.art === 'einzel' ? `Bescheid für ${f.personen[i].name || `Person ${i + 1}`}` : 'So kommt es zustande'),
       tab([...b.wk.map((w, j) => zeile(`Bruttoarbeitslohn${b.wk.length > 1 ? ` ${f.personen[j].name || `Person ${j + 1}`}` : ''}`, b.einkuenfte[j] + w.abzug)),
         ...b.wk.map((w) => zeile(w.ueberPauschale ? 'Werbungskosten' : 'Werbungskosten (Pauschale)', -w.abzug)),
-        ...b.betriebe.flat().map((x) => [`${x.gewinn < 0 ? 'Verlust' : 'Gewinn'} ${x.name}`, x.gewinn]), zeile('Freibetrag für kleine Nebeneinkünfte', -b.haerte),
+        ...b.betriebe.flat().map((x) => [`${x.sonstige ? 'Sonstige Einkünfte' : x.gewinn < 0 ? 'Verlust' : 'Gewinn'} ${x.name}`, x.gewinn]), zeile('Freibetrag für kleine Nebeneinkünfte', -b.haerte),
         b.guenstiger ? zeile('Kapitalerträge', b.kapital) : null, zeile('Entlastungsbetrag für Alleinerziehende', -b.alleinerziehend),
         zeile('Altersvorsorge', -b.vorsorge.alter), zeile('Übrige Versicherungen', -b.vorsorge.sonstige), zeile('Kirchensteuer, Spenden, Kinderbetreuung u. a.', -b.uebrigeSa),
         zeile('Riester-Beiträge', -(b.sonderausgaben - b.vorsorge.alter - b.vorsorge.sonstige - b.uebrigeSa)),

@@ -148,3 +148,25 @@ test('ELSTER-Liste erinnert an die Umsatzsteuererklärung', () => {
   const f = fall([betrieb({ einnahmen: 9000 })], {}, { ustStatus: 'regel' });
   assert.ok(elsterListe(f, rechne(f)).some((b) => b.id === 'ust'));
 });
+
+test('Vine als sonstige Einkünfte: Prozentansatz, Freigrenze, kein Verlust, kein Gewerbe', () => {
+  const g = (x) => gewinn(betrieb({ art: 'vineSo', vineAnteil: 60, ...x }), 2026);
+  assert.equal(g({ vineWert: 3000 }).gewinn, 1800);
+  assert.equal(g({ vineWert: 3000, vineUst: 287.4 }).gewinn, 1512.6);
+  assert.equal(g({ vineWert: 425 }).gewinn, 0);
+  assert.equal(g({ vineWert: 100, sonstige: 500 }).gewinn, 0);
+  assert.equal(g({ vineWert: 90000 }).messbetrag, 0);
+});
+test('Gemietete Anlage beim Wechsel: keine Rückzahlung, Miet-Vorsteuer gegen Vine', () => {
+  const b = betrieb({ art: 'vineSo', vineAnteil: 60, vineWert: 3000, vineUst: 300 });
+  const f = fall([b], {}, { ustStatus: 'regel', wPlan: true, pvModell: 'miete', pvKwp: 9, pvDatum: '2022-07-01', pvPreis: 17850, pvUst: '19', pvVorsteuer: true, pvMieteUst: 20, pvEigenUst: 90 });
+  const w = wechsel(f, f.betriebe, 0.3);
+  assert.equal(w.berichtigungSumme, 0);
+  assert.equal(w.saldo, 300 + 90 - 240);
+  const ids = tipps(f, heute).map((t) => t.id);
+  assert.ok(ids.includes('pv-miete') && ids.includes('w-vine-neu') && ids.includes('so-anteil-0'));
+  assert.ok(!ids.includes('w-kauf') && !ids.includes('w-auftraege'));
+  assert.ok(!ids.includes('w-15a') && !ids.includes('w-pv-daten') && !ids.includes('w-vine') && !ids.includes('ba-0'));
+  const l = elsterListe(f, rechne(f));
+  assert.ok(l.some((x) => x.titel === 'Anlage SO: Amazon Vine') && !l.some((x) => x.titel.startsWith('Anlage EÜR')));
+});

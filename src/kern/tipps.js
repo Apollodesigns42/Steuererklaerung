@@ -150,6 +150,18 @@ export function tipps(fall, heute = new Date()) {
   betriebe.forEach((b, i) => {
     const e = ergebnisVon(i), name = e.name;
     if (!e.einnahmen && !e.ausgaben) return;
+    if (e.sonstige) {
+      if (e.ueberschuss < 256) { tipp(`so-frei-${i}`, 'info', 'betrieb', `${name}: steuerfrei`, `Deine sonstigen Einkünfte liegen mit ${euro(e.ueberschuss)} unter der Freigrenze von 256 €.`); return; }
+      if (n(b.vineAnteil) < 100) {
+        const v = -wert((f) => { f.betriebe[i].vineAnteil = 100; });
+        tipp(`so-anteil-${i}`, 'info', 'betrieb', `${name}: Der Ansatz mit ${n(b.vineAnteil)} % spart dir ${euro(v)}`, `Bewahre die Zustimmung des Finanzamts auf und nenne sie in der Erklärung. Amazon meldet den vollen Wert, sonst fällt die Abweichung ohne Erklärung auf. Prüfe auch, ob die Zustimmung für ${fall.jahr} gilt.`);
+      }
+      if (fall.ustStatus === 'regel' && !n(b.vineUst)) {
+        const u = n(b.vineWert) * n(b.vineAnteil) / 100 * 19 / 119, v = wert((f) => { f.betriebe[i].vineUst = u; });
+        if (v >= 1) tipp(`so-ust-${i}`, 'pruefen', 'betrieb', `${name}: Hast du die Umsatzsteuer abgezogen?`, `Du zahlst auf Vine Umsatzsteuer. Steckt sie im angesetzten Wert, spricht viel dafür, dass du sie im Jahr der Zahlung als Werbungskosten abziehen kannst. Geschätzt sind das ${euro(u)}, also ${euro(v)} weniger Steuer. Frag dein Finanzamt, wie es das bei der Zustimmung zum Wertansatz gemeint hat.`);
+      }
+      return;
+    }
     const probe = wert((f) => { f.betriebe[i].sonstige = n(b.sonstige) + 100; });
     const leerFelder = [['telefon', 'Telefon und Internet'], ['km', 'Fahrten'], ['fortbildung', 'Fortbildung'], ['versicherung', 'Versicherungen']].filter(([k]) => !n(b[k])).map(([, t]) => t);
     if (probe >= 1 && leerFelder.length) tipp(`ba-${i}`, 'geld', 'betrieb', `${name}: Je 100 € Ausgaben ${euro(probe)} zurück`,
@@ -176,7 +188,7 @@ export function tipps(fall, heute = new Date()) {
       if (n(b.vineVerkauft) && !n(b.vineErloes)) tipp(`vine-erloes-${i}`, 'pruefen', 'betrieb', 'Vine: Verkaufserlöse fehlen', 'Du hast verkaufte Produkte eingetragen, aber keine Erlöse. So ist dein Gewinn zu niedrig.');
       if (n(b.vineBetrieblich) + n(b.vineVerkauft) > n(b.vineWert)) tipp(`vine-summe-${i}`, 'pruefen', 'betrieb', 'Vine: Summen passen nicht', 'Betrieblich genutzte und verkaufte Produkte sind zusammen mehr wert als alle erhaltenen.');
     }
-    if (!n(b.iab) && n(fall.wKaeufe) && e.gewinn > 0 && i === betriebe.reduce((m, _, k) => (ergebnisVon(k).gewinn > ergebnisVon(m).gewinn ? k : m), 0)) {
+    if (!n(b.iab) && n(fall.wKaeufe) && e.gewinn > 0 && i === betriebe.reduce((m, _, k) => (!ergebnisVon(k).sonstige && (ergebnisVon(m).sonstige || ergebnisVon(k).gewinn > ergebnisVon(m).gewinn) ? k : m), 0)) {
       const netto = n(fall.wKaeufe) / ((fall.ustStatus === 'regel') !== !!fall.wPlan ? 1.19 : 1), v = wert((f) => { f.betriebe[i].iab = Math.min(netto / 2, e.gewinn); });
       if (v >= 1) tipp('iab', 'geld', 'betrieb', `${name}: Kauf im neuen Jahr, Steuerersparnis schon jetzt`, `Für geplante Anschaffungen darfst du die Hälfte schon ${fall.jahr} abziehen (Investitionsabzugsbetrag). Bei deinen ${euro(n(fall.wKaeufe))} sind das ${euro(v)}. Bedingung: beweglich, mindestens 90 % betrieblich genutzt und innerhalb von drei Jahren gekauft. Kaufst du nicht, zahlst du die Steuer mit Zinsen nach.`, v);
     }
@@ -187,33 +199,41 @@ export function tipps(fall, heute = new Date()) {
   if (betriebe.length) {
     const last = wert((f) => { f.betriebe = []; });
     if (h.haerte > 0) tipp('haerte', 'info', 'betrieb', 'Dein kleiner Nebengewinn ist begünstigt', `Neben Arbeitslohn bleiben bis 410 € Nebeneinkünfte steuerfrei, bis 820 € teilweise. Bei dir sind ${euro(h.haerte)} frei.`);
-    if (last >= 400) tipp('vorauszahlung', 'plan', 'betrieb', `Leg ${euro(last)} für die Steuer zurück`, `So viel Einkommensteuer lösen deine selbstständigen Einkünfte ${fall.jahr} aus. Ab 400 € im Jahr setzt das Finanzamt meist vierteljährliche Vorauszahlungen fest, hier etwa ${euro(last / 4)}.`);
+    if (last >= 400) tipp('vorauszahlung', 'plan', 'betrieb', `Leg ${euro(last)} für die Steuer zurück`, `So viel Einkommensteuer lösen deine Nebeneinkünfte ${fall.jahr} aus. Ab 400 € im Jahr setzt das Finanzamt meist vierteljährliche Vorauszahlungen fest, hier etwa ${euro(last / 4)}.`);
   }
 
   // ---------- Photovoltaik ----------
   const pv = pvFrei(fall), kwp = n(fall.pvKwp).toLocaleString('de-DE');
   if (pv?.frei) tipp('pv-frei', 'egal', 'pv', 'Für die Einkommensteuer brauchst du hier nichts zu tun', `Mit ${kwp} kWp liegt deine Anlage unter der Grenze von ${pv.grenze} kWp. Einspeisung und Eigenverbrauch sind steuerfrei, dafür sind Reparaturen und Abschreibung nicht abziehbar. Hast du mehrere Anlagen, dürfen es zusammen höchstens 100 kWp sein.`);
-  else if (pv) tipp('pv-pflicht', 'pruefen', 'pv', 'Deine Anlage ist vermutlich steuerpflichtig', `${kwp} kWp liegen über der Grenze von ${pv.grenze} kWp. Lege unter „Selbstständigkeit“ ein Gewerbe dafür an und trage dort Einspeisevergütung und Eigenverbrauch als Einnahmen ein.`);
+  if (pv?.frei && fall.pvModell === 'miete') tipp('pv-miete', 'pruefen', 'pv', 'Die Miete gehört nicht in die Einkommensteuer', 'Die Steuerbefreiung gilt für den Betreiber, auch wenn die Anlage gemietet ist. Deshalb ist die Rate nicht abziehbar, und Einspeisung und Eigenverbrauch bleiben außen vor. Das gilt schon seit 2022. Hast du die Rate seitdem nur bei der Umsatzsteuer verrechnet, ist alles richtig. Hast du sie auch in der Einkommensteuer abgezogen, sprich dein Finanzamt darauf an.');
+  if (pv && !pv.frei) tipp('pv-pflicht', 'pruefen', 'pv', 'Deine Anlage ist vermutlich steuerpflichtig', `${kwp} kWp liegen über der Grenze von ${pv.grenze} kWp. Lege unter „Selbstständigkeit“ ein Gewerbe dafür an und trage dort Einspeisevergütung und Eigenverbrauch als Einnahmen ein.`);
 
   // ---------- Umsatzsteuer ----------
   const w = wechsel(fall, betriebe, grenzsatz), J = w.start;
+  const eigeneTaetigkeit = betriebe.some((b) => b.art === 'frei' || b.art === 'gewerbe'); // mit Kunden und Einkäufen
   if (fall.ustStatus === 'offen' && (betriebe.length || pv)) tipp('ust-status', 'pruefen', 'wechsel', `Kleinunternehmer oder Regelbesteuerung ${fall.jahr}?`,
     'Davon hängen dein Gewinn und alle Tipps zum Jahreswechsel ab. Schau in das letzte Schreiben deines Finanzamts zur Umsatzsteuer und wähle den Status aus.');
   else if (fall.wPlan && (betriebe.length || pv) && w.zuKlein) {
     if (jahrLaeuft) {
-      tipp('w-kauf', 'frist', 'wechsel', w.kaufVorsteuer ? `Was du ${fall.jahr} noch brauchst, jetzt kaufen: ${euro(w.kaufVorteil)}` : `Was du ${fall.jahr} noch brauchst, jetzt kaufen`,
+      if (w.kaufVorsteuer || eigeneTaetigkeit) tipp('w-kauf', 'frist', 'wechsel', w.kaufVorsteuer ? `Was du ${fall.jahr} noch brauchst, jetzt kaufen: ${euro(w.kaufVorteil)}` : `Was du ${fall.jahr} noch brauchst, jetzt kaufen`,
         `${w.kaufVorsteuer ? `In deinen geplanten Käufen stecken ${euro(w.kaufVorsteuer)} Umsatzsteuer. ` : ''}Ab 1.1.${J} bekommst du keine Vorsteuer mehr. Die Lieferung muss noch ${fall.jahr} ankommen, eine Anzahlung reicht nicht. Der Abzug ist nur sicher, wenn du den Gegenstand auch ${fall.jahr} schon für umsatzsteuerpflichtige Umsätze einsetzt. Kaufst du erkennbar nur für die Zeit danach, kann das Finanzamt ihn ablehnen.`, w.kaufVorteil);
-      tipp('w-auftraege', 'frist', 'wechsel', w.offeneAuftraege ? `Privatkunden erst ab 1.1.${J} beliefern: ${euro(w.offeneAuftraege)}` : `Leistungen an Privatkunden erst ab 1.1.${J}`,
+      if (w.offeneAuftraege || eigeneTaetigkeit) tipp('w-auftraege', 'frist', 'wechsel', w.offeneAuftraege ? `Privatkunden erst ab 1.1.${J} beliefern: ${euro(w.offeneAuftraege)}` : `Leistungen an Privatkunden erst ab 1.1.${J}`,
         `Entscheidend ist, wann du die Leistung erbringst, nicht wann der Kunde zahlt. Was du ${fall.jahr} noch erbringst, kostet Umsatzsteuer, auch bei Zahlung im neuen Jahr. Ab ${J} bleibt der volle Preis bei dir. Bei Geschäftskunden macht es keinen Unterschied.`, w.offeneAuftraege);
     }
+    if (jahrLaeuft && w.vineUst) {
+      const anteil = n(betriebe.find((b) => b.art === 'vineSo').vineAnteil);
+      tipp('w-vine-neu', 'frist', 'wechsel', 'Vine: neue Produkte erst im Januar', `Bestellst und bewertest du erst ab 1.1.${J}, fällt keine Umsatzsteuer mehr an. Je 100 € Warenwert sparst du rund ${euro(anteil * 19 / 119)}.`);
+    }
+    if (w.saldo) tipp('w-saldo', 'info', 'wechsel', `Der Wechsel ${w.saldo > 0 ? 'bringt' : 'kostet'} dich rund ${euro(Math.abs(w.saldo))} im Jahr`,
+      `${w.vineUst ? `Umsatzsteuer auf Vine: ${euro(w.vineUst)} gespart. ` : ''}${w.eigenUst ? `Umsatzsteuer auf Eigenverbrauch: ${euro(w.eigenUst)} gespart. ` : ''}${w.mietVorsteuer ? `Vorsteuer aus der Anlagenmiete: ${euro(w.mietVorsteuer)} fallen weg. ` : ''}Die Einspeisung ändert nichts, weil der Netzbetreiber die Umsatzsteuer bisher zusätzlich gezahlt hat. Die Voranmeldungen entfallen.`);
     if (w.pflicht !== 'nein') tipp('w-grenze', 'pruefen', 'wechsel', 'Umsatzgrenze prüfen', `Kleinunternehmer kannst du ${J} nur sein, wenn dein Umsatz ${fall.jahr} höchstens 25.000 € betrug. Ohne Vine liegst du bei ${euro(w.umsatz)}, mit Vine bei ${euro(w.umsatzMitVine)}.`);
     if (w.berichtigungSumme) tipp('w-15a', 'pruefen', 'wechsel', `Bis zu ${euro(w.berichtigungSumme)} Vorsteuer zurückzahlen`,
       `${w.berichtigung.map((x) => `${x.name}: ${euro(x.betrag)}, noch ${x.rest} Monate`).join('; ')}. Das betrifft Käufe mit mehr als 1.000 € erstatteter Umsatzsteuer, verteilt über den Rest von fünf Jahren. Für ${J} wären es ${euro(w.berichtigungJahr)}. Trotz Kleinunternehmerstatus musst du das dem Finanzamt melden.`);
-    if (pv && String(fall.pvUst) !== '0' && (!fall.pvDatum || !n(fall.pvPreis))) tipp('w-pv-daten', 'pruefen', 'pv', 'Musst du Vorsteuer für die Photovoltaik zurückzahlen?', `Das hängt an Inbetriebnahme und Kaufpreis. Liegt die Inbetriebnahme beim Wechsel weniger als fünf Jahre zurück, fordert das Finanzamt einen Teil der erstatteten Umsatzsteuer zurück. Bei Anlagen, die ins Dach integriert sind, können es zehn Jahre sein. Trage beides hier ein.`);
-    if (w.vine) tipp('w-vine', 'pruefen', 'wechsel', `Vine und Umsatzsteuer ${fall.jahr}`,
+    if (pv && fall.pvModell === 'kauf' && String(fall.pvUst) !== '0' && (!fall.pvDatum || !n(fall.pvPreis))) tipp('w-pv-daten', 'pruefen', 'pv', 'Musst du Vorsteuer für die Photovoltaik zurückzahlen?', `Das hängt an Inbetriebnahme und Kaufpreis. Liegt die Inbetriebnahme beim Wechsel weniger als fünf Jahre zurück, fordert das Finanzamt einen Teil der erstatteten Umsatzsteuer zurück. Bei Anlagen, die ins Dach integriert sind, können es zehn Jahre sein. Trage beides hier ein.`);
+    if (w.vineOffen) tipp('w-vine', 'pruefen', 'wechsel', `Vine und Umsatzsteuer ${fall.jahr}`,
       `In der Regelbesteuerung ist deine Rezension ein Tausch gegen Ware. Teils gilt der Umsatz als in Luxemburg ausgeführt, teils als hier steuerpflichtig. Dann ginge es für ${fall.jahr} um rund ${euro(w.vineRisiko)}, dazu kommt möglicherweise Umsatzsteuer auf privat behaltene Produkte. Bleib bei der bisherigen Behandlung oder kläre sie vor der Umsatzsteuererklärung. Ab ${J} erledigt sich die Frage für dich weitgehend.`);
     if (pv) tipp('w-pv', 'plan', 'wechsel', 'Netzbetreiber informieren', `Ab 1.1.${J} muss die Einspeisevergütung ohne Umsatzsteuer abgerechnet werden. Weist der Netzbetreiber sie weiter aus und du widersprichst nicht, schuldest du sie dem Finanzamt. Für den Strom aus ${fall.jahr} gilt noch die Umsatzsteuer, auch wenn die Abrechnung erst ${J} kommt.`);
-    tipp('w-formal', 'plan', 'wechsel', 'Deine letzten Pflichten bei der Umsatzsteuer', `Gib die letzte Voranmeldung für ${fall.jahr} im Januar ab, mit Dauerfristverlängerung im Februar. Die Umsatzsteuererklärung ${fall.jahr} ist zusammen mit der Einkommensteuer bis ${datum(p.fristPflicht)} fällig. Rechnungen für Leistungen ab 1.1.${J} schreibst du ohne Umsatzsteuer und mit dem Hinweis auf die Steuerbefreiung für Kleinunternehmer.`);
+    tipp('w-formal', 'plan', 'wechsel', 'Deine letzten Pflichten bei der Umsatzsteuer', `Gib die letzte Voranmeldung für ${fall.jahr} im Januar ab, mit Dauerfristverlängerung im Februar. Die Umsatzsteuererklärung ${fall.jahr} ist zusammen mit der Einkommensteuer bis ${datum(p.fristPflicht)} fällig.${eigeneTaetigkeit ? ` Rechnungen für Leistungen ab 1.1.${J} schreibst du ohne Umsatzsteuer und mit dem Hinweis auf die Steuerbefreiung für Kleinunternehmer.` : ''}`);
   } else if (fall.wPlan && (betriebe.length || pv)) {
     if (jahrLaeuft) {
       tipp('w-kauf', 'frist', 'wechsel', w.kaufVorsteuer ? `Kaufe erst ab 1.1.${J}: ${euro(w.kaufVorteil)} Vorteil` : `Größere Käufe erst ab 1.1.${J}`,
@@ -225,9 +245,9 @@ export function tipps(fall, heute = new Date()) {
       `${w.pflicht === 'nein' ? `Dein Umsatz ${fall.jahr} liegt mit ${euro(w.umsatzMitVine)} (Vine mitgezählt) unter 25.000 €.` : `Ohne Vine liegst du bei ${euro(w.umsatz)}, mit Vine bei ${euro(w.umsatzMitVine)}. Die Grenze ist 25.000 €.`} Ein freiwilliger Wechsel bindet dich fünf Jahre.${n(fall.wPrivatkunden) || n(fall.wKosten) ? ` Nach deinen Schätzungen ${w.saldo >= 0 ? 'bringt' : 'kostet'} er im laufenden Betrieb rund ${euro(Math.abs(w.saldo))} pro Jahr.` : ''}`);
     if (w.berichtigungSumme) tipp('w-15a', 'plan', 'wechsel', `Bis zu ${euro(w.berichtigungSumme)} Vorsteuer nachholen`,
       `${w.berichtigung.map((x) => `${x.name}: ${euro(x.betrag)}`).join(', ')}. Das geht für Käufe mit mehr als 1.000 € Umsatzsteuer, verteilt über den Rest von fünf Jahren. Voraussetzung sind eine ordentliche Rechnung und die Nutzung für umsatzsteuerpflichtige Umsätze.`);
-    if (w.vine) tipp('w-vine', 'pruefen', 'wechsel', 'Kläre Vine vor dem Wechsel',
+    if (w.vineOffen) tipp('w-vine', 'pruefen', 'wechsel', 'Kläre Vine vor dem Wechsel',
       `Als Regelbesteuerer ist deine Rezension ein Tausch gegen Ware. Fachleute sind uneins: Teils gilt der Umsatz als in Luxemburg ausgeführt (keine deutsche Umsatzsteuer, aber USt-IdNr. und Meldung), teils als hier steuerpflichtig. Dann ginge es bei gleichem Warenwert um rund ${euro(w.vineRisiko)} im Jahr, dazu kommt möglicherweise Umsatzsteuer auf privat behaltene Produkte. Frag dein Finanzamt schriftlich.`);
-    if (pv) tipp('w-pv', 'plan', 'wechsel', 'Netzbetreiber informieren', `Ab 1.1.${J} gehört auf die Einspeisevergütung 19 % Umsatzsteuer. Teile deinem Netzbetreiber den Wechsel mit, dann zahlt er sie zusätzlich und du führst sie ab. ${String(fall.pvUst) === '0' ? 'Auf deinen Eigenverbrauch fällt bei einer Anlage mit 0 % normalerweise keine Umsatzsteuer an.' : 'Holst du dir Vorsteuer aus dem Kauf zurück, wird dafür dein Eigenverbrauch umsatzsteuerpflichtig.'}`);
+    if (pv) tipp('w-pv', 'plan', 'wechsel', 'Netzbetreiber informieren', `Ab 1.1.${J} gehört auf die Einspeisevergütung 19 % Umsatzsteuer. Teile deinem Netzbetreiber den Wechsel mit, dann zahlt er sie zusätzlich und du führst sie ab. ${fall.pvModell === 'miete' ? 'Aus der Miete kannst du dann Vorsteuer ziehen, dafür wird dein Eigenverbrauch umsatzsteuerpflichtig.' : String(fall.pvUst) === '0' ? 'Auf deinen Eigenverbrauch fällt bei einer Anlage mit 0 % normalerweise keine Umsatzsteuer an.' : 'Holst du dir Vorsteuer aus dem Kauf zurück, wird dafür dein Eigenverbrauch umsatzsteuerpflichtig.'}`);
     tipp('w-formal', 'plan', 'wechsel', 'Was sich im Alltag ändert', `Rechnungen ab Leistungsdatum 1.1.${J} mit 19 % oder 7 %, der Kleinunternehmer-Hinweis entfällt. Beantrage beim Finanzamt die Ist-Versteuerung, dann zahlst du Umsatzsteuer erst nach Zahlungseingang. Frag auch, ob du monatlich oder vierteljährlich voranmelden musst. Die Regelbesteuerung gilt für alle Tätigkeiten zusammen, auch für die Photovoltaik.`);
   } else if (fall.ustStatus === 'ku' && betriebe.length && w.pflicht === 'ja') tipp('ku-grenze', 'pruefen', 'wechsel', 'Kleinunternehmergrenze überschritten', `Dein Umsatz von ${euro(w.umsatz)} liegt über 25.000 €. Ab 1.1.${J} gilt für dich die Regelbesteuerung. Aktiviere hier den Wechsel, dann rechnen wir ihn durch.`);
 
@@ -328,7 +348,7 @@ export function tipps(fall, heute = new Date()) {
   if (P.some((x) => n(x.lohnersatz) > 410)) gruende.push('mehr als 410 € Lohnersatzleistungen');
   if (P.some((x) => x.mehrereJobs)) gruende.push('mehrere Arbeitgeber gleichzeitig');
   if (fall.verheiratet && P.every((x) => n(x.brutto)) && klassen.some((k) => ['3', '5', '4F'].includes(k))) gruende.push(`Steuerklassen ${klassen.map((k) => k.replace('F', ' mit Faktor')).join(' und ')}`);
-  if (betriebe.length && (h.neben > 410 || !P.some((x) => n(x.brutto)))) gruende.push('Einkünfte aus Selbstständigkeit');
+  if (betriebe.length && (h.neben > 410 || !P.some((x) => n(x.brutto)))) gruende.push('steuerpflichtige Nebeneinkünfte');
   if (jahrLaeuft) tipp('vorlaeufig', 'info', 'lohn', `Das Jahr ${fall.jahr} läuft noch`,
     'Abgeben kannst du erst im neuen Jahr, wenn alle Bescheinigungen da sind. Private Ausgaben, die du bis 31. Dezember bezahlst, zählen noch mit.');
   if (gruende.length) {

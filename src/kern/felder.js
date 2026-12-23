@@ -89,39 +89,44 @@ export const SEITEN = [
     e('wPrivatkunden', 'Jahresumsatz mit Privatkunden und Kleinunternehmern nach dem Wechsel', 'Sie können deine Umsatzsteuer nicht abziehen.', { wenn: (o) => o.wPlan }),
     e('wKosten', 'Laufende Kosten mit 19 % Umsatzsteuer nach dem Wechsel, brutto im Jahr', '', { wenn: (o) => o.wPlan }),
   ] }] },
-  { id: 'betrieb', titel: 'Selbstständigkeit', text: 'Lege jede Tätigkeit einzeln an, zum Beispiel deinen Hauptauftritt und Amazon Vine. Als Kleinunternehmer trägst du alle Beträge brutto ein. In der Regelbesteuerung trägst du sie netto ein und die Umsatzsteuer in den eigenen Feldern.', gruppen: [{ fuer: 'betrieb', felder: [
+  { id: 'betrieb', titel: 'Selbstständigkeit und Vine', text: 'Lege jede Tätigkeit einzeln an. Amazon Vine bekommt einen eigenen Eintrag. Als Kleinunternehmer trägst du alle Beträge brutto ein. In der Regelbesteuerung trägst du sie netto ein und die Umsatzsteuer in den eigenen Feldern.', gruppen: [{ fuer: 'betrieb', felder: [
     { k: 'name', label: 'Bezeichnung', typ: 'text', ...S },
-    w('art', 'Art der Tätigkeit', [['frei', 'Freiberuflich (Anlage S)'], ['gewerbe', 'Gewerbe (Anlage G)'], ['vine', 'Amazon Vine (Anlage G)']], 'Bleib bei der Einordnung, die du in den letzten Jahren erklärt hast.', S),
+    w('art', 'Art der Tätigkeit', [['frei', 'Freiberuflich (Anlage S)'], ['gewerbe', 'Gewerbe (Anlage G)'], ['vineSo', 'Amazon Vine als sonstige Einkünfte (Anlage SO)'], ['vine', 'Amazon Vine als Gewerbe (Anlage G)']], 'Bleib bei der Einordnung, die du in den letzten Jahren erklärt hast.', S),
     w('person', 'Gehört zu', [['0', 'Person 1'], ['1', 'Person 2']], '', { ...S, wenn: (o, f) => f.verheiratet }),
-    e('einnahmen', 'Einnahmen', 'Zahlungseingänge im Steuerjahr. Ohne Photovoltaik und ohne Vine-Produkte.'),
-    e('ustEin', 'Vereinnahmte Umsatzsteuer', 'Von Kunden erhalten. Ohne Photovoltaik.', { wenn: (o, f) => f.ustStatus === 'regel' }),
-    e('ustErstattet', 'Umsatzsteuer vom Finanzamt erstattet', 'Im Steuerjahr eingegangen. Ohne den Anteil der Photovoltaik.', { wenn: (o, f) => f.ustStatus === 'regel' }),
-    e('vorsteuer', 'Gezahlte Vorsteuer', 'Umsatzsteuer aus allen bezahlten Rechnungen, auch für Anschaffungen. Ohne Photovoltaik.', { wenn: (o, f) => f.ustStatus === 'regel' }),
-    e('ustGezahlt', 'Umsatzsteuer an das Finanzamt gezahlt', 'Im Steuerjahr abgeflossen. Ohne den Anteil der Photovoltaik.', { wenn: (o, f) => f.ustStatus === 'regel' }),
-    e('vineWert', 'Wert aller erhaltenen Vine-Produkte', 'Jahressumme laut Amazon-Steuerübersicht im Vine-Konto.', { wenn: (o) => o.art === 'vine' }),
+    e('einnahmen', 'Einnahmen', 'Zahlungseingänge im Steuerjahr. Ohne Photovoltaik und ohne Vine-Produkte.', { wenn: (o) => o.art !== 'vineSo' }),
+    e('ustEin', 'Vereinnahmte Umsatzsteuer', 'Von Kunden erhalten. Ohne Photovoltaik.', { wenn: (o, f) => f.ustStatus === 'regel' && o.art !== 'vineSo' }),
+    e('ustErstattet', 'Umsatzsteuer vom Finanzamt erstattet', 'Im Steuerjahr eingegangen. Ohne den Anteil der Photovoltaik.', { wenn: (o, f) => f.ustStatus === 'regel' && o.art !== 'vineSo' }),
+    e('vorsteuer', 'Gezahlte Vorsteuer', 'Umsatzsteuer aus allen bezahlten Rechnungen, auch für Anschaffungen. Ohne Photovoltaik.', { wenn: (o, f) => f.ustStatus === 'regel' && o.art !== 'vineSo' }),
+    e('ustGezahlt', 'Umsatzsteuer an das Finanzamt gezahlt', 'Im Steuerjahr abgeflossen. Ohne den Anteil der Photovoltaik.', { wenn: (o, f) => f.ustStatus === 'regel' && o.art !== 'vineSo' }),
+    e('vineWert', 'Wert aller erhaltenen Vine-Produkte', 'Jahressumme laut Amazon-Steuerübersicht im Vine-Konto.', { wenn: (o) => o.art === 'vine' || o.art === 'vineSo' }),
+    z('vineAnteil', 'Davon steuerlich angesetzt (%)', 'Ohne Zustimmung des Finanzamts 100.', { ...S, wenn: (o) => o.art === 'vineSo' }),
+    e('vineUst', 'Umsatzsteuer auf Vine, im Steuerjahr ans Finanzamt gezahlt', 'Laut deinen Voranmeldungen, nur der Teil für Vine.', { wenn: (o) => o.art === 'vineSo' }),
     e('vineBetrieblich', 'Davon betrieblich genutzt', 'Zum Beispiel ein Mikrofon oder Licht für deine Arbeit. Wert laut Amazon.', { wenn: (o) => o.art === 'vine' }),
     e('vineVerkauft', 'Davon verkauft', 'Wert laut Amazon', { wenn: (o) => o.art === 'vine' }),
     e('vineErloes', 'Verkaufserlöse dafür', '', { wenn: (o) => o.art === 'vine' }),
     e('vineEntnahme', 'Abweichender Wert der privat behaltenen Produkte', 'Leer lassen, um den vollen Amazon-Wert anzusetzen. Ein niedrigerer Wert braucht Belege.', { wenn: (o) => o.art === 'vine' }),
-    e('waren', 'Waren und Fremdleistungen'),
-    z('homeofficeTage', 'Homeoffice-Tage für diese Tätigkeit', '6 € am Tag. Tage aus deinem Angestelltenjob hier nicht noch einmal eintragen.'),
-    e('telefon', 'Telefon, Internet, Software', 'Nur der betriebliche Anteil.'),
-    z('km', 'Betrieblich gefahrene km mit dem Privatauto', '0,30 € je Kilometer'),
-    e('fortbildung', 'Fortbildung und Fachliteratur'),
-    e('versicherung', 'Betriebliche Versicherungen und Beiträge', 'z. B. Berufshaftpflicht, IHK, Berufsverband'),
+    e('waren', 'Waren und Fremdleistungen', '', { wenn: (o) => o.art !== 'vineSo' }),
+    z('homeofficeTage', 'Homeoffice-Tage für diese Tätigkeit', '6 € am Tag. Tage aus deinem Angestelltenjob hier nicht noch einmal eintragen.', { wenn: (o) => o.art !== 'vineSo' }),
+    e('telefon', 'Telefon, Internet, Software', 'Nur der betriebliche Anteil.', { wenn: (o) => o.art !== 'vineSo' }),
+    z('km', 'Betrieblich gefahrene km mit dem Privatauto', '0,30 € je Kilometer', { wenn: (o) => o.art !== 'vineSo' }),
+    e('fortbildung', 'Fortbildung und Fachliteratur', '', { wenn: (o) => o.art !== 'vineSo' }),
+    e('versicherung', 'Betriebliche Versicherungen und Beiträge', 'z. B. Berufshaftpflicht, IHK, Berufsverband', { wenn: (o) => o.art !== 'vineSo' }),
     e('sonstige', 'Übrige Betriebsausgaben', 'Büro, Porto, Werbung, Kontogebühren, Steuerberatung'),
-    e('iab', 'Investitionsabzugsbetrag', 'Bis zu 50 % der Kosten für bewegliche Anschaffungen der nächsten drei Jahre, die du fast nur betrieblich nutzt.'),
-    z('hebesatz', 'Gewerbesteuer-Hebesatz deiner Gemeinde (%)', 'Zählt erst ab 24.500 € Gewinn.', { ...S, wenn: (o) => o.art !== 'frei' }),
+    e('iab', 'Investitionsabzugsbetrag', 'Bis zu 50 % der Kosten für bewegliche Anschaffungen der nächsten drei Jahre, die du fast nur betrieblich nutzt.', { wenn: (o) => o.art !== 'vineSo' }),
+    z('hebesatz', 'Gewerbesteuer-Hebesatz deiner Gemeinde (%)', 'Zählt erst ab 24.500 € Gewinn.', { ...S, wenn: (o) => o.art === 'gewerbe' || o.art === 'vine' }),
   ] }] },
   { id: 'pv', titel: 'Photovoltaik', gruppen: [{ fuer: 'fall', felder: [
     z('pvKwp', 'Leistung in kWp', 'Laut Marktstammdatenregister. 0 oder leer, wenn du keine Anlage hast.', S),
     { k: 'pvDatum', label: 'Inbetriebnahme', typ: 'datum', ...S },
+    w('pvModell', 'Die Anlage ist', [['kauf', 'gekauft'], ['miete', 'gemietet']], '', S),
     w('pvHaus', 'Gebäude', [['efh', 'Einfamilienhaus oder Nichtwohngebäude'], ['mehr', 'Mehrere Wohn- oder Gewerbeeinheiten']], '', S),
     z('pvEinheiten', 'Anzahl der Einheiten', '', { ...S, wenn: (o) => o.pvHaus === 'mehr' }),
     e('pvEinspeisung', 'Einspeisevergütung im Jahr', 'Laut Abrechnung des Netzbetreibers'),
-    e('pvPreis', 'Kaufpreis brutto', 'Wichtig für den Wechsel zur Regelbesteuerung.', S),
-    w('pvUst', 'Umsatzsteuer auf der Kaufrechnung', [['0', '0 % (üblich seit 2023)'], ['19', '19 %'], ['16', '16 %']], '', S),
-    b('pvVorsteuer', 'Das Finanzamt hat mir diese Umsatzsteuer erstattet', '', { ...S, wenn: (o) => o.pvUst !== '0' }),
+    e('pvPreis', 'Kaufpreis brutto', 'Wichtig für einen Wechsel bei der Umsatzsteuer.', { ...S, wenn: (o) => o.pvModell === 'kauf' }),
+    w('pvUst', 'Umsatzsteuer auf der Kaufrechnung', [['0', '0 % (üblich seit 2023)'], ['19', '19 %'], ['16', '16 %']], '', { ...S, wenn: (o) => o.pvModell === 'kauf' }),
+    b('pvVorsteuer', 'Das Finanzamt hat mir diese Umsatzsteuer erstattet', '', { ...S, wenn: (o) => o.pvModell === 'kauf' && o.pvUst !== '0' }),
+    e('pvMieteUst', 'Umsatzsteuer in deiner Monatsrate', 'Steht auf der Rechnung des Vermieters.', { ...S, wenn: (o) => o.pvModell === 'miete' }),
+    e('pvEigenUst', 'Umsatzsteuer auf deinen Eigenverbrauch im Jahr', 'Laut deinen Voranmeldungen.', { wenn: (o) => o.ustStatus === 'regel' }),
   ] }] },
   { id: 'kinder', titel: 'Kinder', gruppen: [{ fuer: 'kind', felder: [
     { k: 'name', label: 'Vorname', typ: 'text', ...S },
@@ -190,7 +195,7 @@ const leer = (fuer) => {
 };
 export const neuePerson = () => ({ ...leer('person'), wochentage: 5, urlaub: 28, telefonMonate: 12 });
 export const neuesKind = () => leer('kind');
-export const neuerBetrieb = () => ({ ...leer('betrieb'), hebesatz: 400, anlagen: [] });
+export const neuerBetrieb = () => ({ ...leer('betrieb'), hebesatz: 400, vineAnteil: 100, anlagen: [] });
 export const neuerFall = (jahr) => ({ ...leer('fall'), pvEinheiten: 1, betriebe: [], unterhaltMonate: 12, jahr, personen: [neuePerson(), neuePerson()], kinder: [], erledigt: {}, ausgeblendet: {} });
 
 /** Ergänzt fehlende Felder, damit ältere Dateien nach Updates weiter funktionieren. */

@@ -14,7 +14,7 @@ durchgerechnet: Steuerlotse berechnet die Steuer mit und ohne die Änderung und 
 
 Lohn (auch für Paare, mit Vergleich gemeinsam/getrennt), Arbeitsweg, Homeoffice, Dienstreisen, Zweitwohnung, Umzug,
 Selbstständigkeit und Gewerbe (Überschussrechnung, Abschreibung, Investitionsabzugsbetrag, Gewerbesteuer),
-Amazon Vine, steuerfreie Photovoltaik, Wechsel zwischen Regelbesteuerung und Kleinunternehmerregelung in beide Richtungen,
+Amazon Vine (Anlage SO oder G), steuerfreie Photovoltaik (gekauft oder gemietet), Wechsel zwischen Regelbesteuerung und Kleinunternehmerregelung in beide Richtungen,
 Kinder samt Übertragung des Behinderten-Pauschbetrags, Versicherungen, Riester, Basisrente, Haushalt und Handwerker, energetische Sanierung, Krankheitskosten,
 Behinderung, Pflege, Unterhalt, Geldanlage, Spenden, Soli und Kirchensteuer.
 
