@@ -1,7 +1,7 @@
 {
   "name": "steuerlotse",
   "productName": "Steuerlotse",
-  "version": "0.9.1",
+  "version": "0.9.2",
   "description": "Einkommensteuererklärung mit persönlich durchgerechneten Tipps",
   "private": true,
   "type": "module",

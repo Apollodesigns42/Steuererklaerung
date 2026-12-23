@@ -123,7 +123,7 @@ export function tipps(fall, heute = new Date()) {
     if (n(x.mehrjahr)) {
       const v = -wert((f) => { f.personen[i].mehrjahr = 0; });
       tipp(`fuenftel-${i}`, 'info', 'lohn', `${vor(i)}Zeile 10 ${v >= 1 ? `spart ${euro(v)}` : 'ändert dein Ergebnis kaum'}`,
-        `Für ${euro(n(x.mehrjahr))} Arbeitslohn aus mehreren Jahren gibt es die Fünftelregelung. Seit 2025 rechnet sie nur noch das Finanzamt, nicht mehr der Arbeitgeber. Trage den Betrag deshalb in der Anlage N ein.${v >= 1 ? '' : ' Bei kleinen Beträgen bringt sie fast nichts.'}`);
+        `Für ${euro(n(x.mehrjahr))} Arbeitslohn aus mehreren Jahren gibt es die Fünftelregelung. Seit 2025 rechnet sie nur noch das Finanzamt, nicht mehr der Arbeitgeber. In deinem Ergebnis ist sie schon eingerechnet.${v >= 1 ? '' : ' Bei kleinen Beträgen bringt sie fast nichts.'}`);
     }
     if (n(x.brutto) > 25000 && !n(x.lohnsteuer)) tipp(`lst-${i}`, 'pruefen', 'lohn', `${vor(i)}Lohnsteuer fehlt`,
       'Bei deinem Bruttolohn wurde mit großer Wahrscheinlichkeit Lohnsteuer einbehalten. Ohne sie zeigt das Ergebnis eine viel zu hohe Nachzahlung.');
@@ -171,10 +171,9 @@ export function tipps(fall, heute = new Date()) {
     const e = ergebnisVon(i), name = e.name;
     if (!e.einnahmen && !e.ausgaben) return;
     if (b.art === 'vine') {
-      const ort = 'in der Anlage EÜR als an das Finanzamt gezahlte Umsatzsteuer';
       if (n(b.vineUstAlt)) {
         const v = -wert((f) => { f.betriebe[i].vineUstAlt = 0; });
-        tipp(`so-ust-alt-${i}`, 'pruefen', 'betrieb', `${name}: Nachgezahlte Umsatzsteuer ${v >= 1 ? `spart dir ${euro(v)}` : 'abziehen'}`, `Du hast ${euro(b.vineUstAlt)} für frühere Jahre im Jahr ${fall.jahr} gezahlt. Für den Abzug zählt das Jahr der Zahlung. Trage den Betrag ${ort} ein und lege Umsatzsteuerbescheide und Zahlungsnachweise bereit. Der Teil für die Photovoltaik gehört nicht dazu.`);
+        tipp(`so-ust-alt-${i}`, 'pruefen', 'betrieb', `${name}: Nachgezahlte Umsatzsteuer ${v >= 1 ? `spart dir ${euro(v)}` : 'abziehen'}`, `Du hast ${euro(b.vineUstAlt)} für frühere Jahre im Jahr ${fall.jahr} gezahlt. Für den Abzug zählt das Jahr der Zahlung. In deinem Ergebnis ist der Betrag schon abgezogen. Lege Umsatzsteuerbescheide und Zahlungsnachweise bereit. Der Teil für die Photovoltaik gehört nicht dazu.`);
       }
       if (n(b.vineAnteil) < 100) {
         const v = -wert((f) => { f.betriebe[i].vineAnteil = 100; });
@@ -182,7 +181,7 @@ export function tipps(fall, heute = new Date()) {
       }
       if (fall.ustStatus === 'regel' && !n(b.vineUst) && n(b.vineUstAlt)) {
         const u = n(b.vineWert) * n(b.vineAnteil) / 100 * 19 / 119, v = wert((f) => { f.betriebe[i].vineUst = u; });
-        if (v >= 1) tipp(`so-ust-${i}`, 'pruefen', 'betrieb', `${name}: Hast du die Umsatzsteuer abgezogen?`, `Was du ${fall.jahr} an Umsatzsteuer für Vine schon gezahlt hast, trägst du ${ort} ein. Steckt sie im angesetzten Wert, sind das für das ganze Jahr geschätzt ${euro(u)}, also ${euro(v)} weniger Steuer.`);
+        if (v >= 1) tipp(`so-ust-${i}`, 'pruefen', 'betrieb', `${name}: Hast du die Umsatzsteuer abgezogen?`, `Was du ${fall.jahr} an Umsatzsteuer für Vine schon gezahlt hast, trägst du hier bei „Umsatzsteuer auf Vine für das Steuerjahr, bereits gezahlt“ ein. Steckt sie im angesetzten Wert, sind das für das ganze Jahr geschätzt ${euro(u)}, also ${euro(v)} weniger Steuer.`);
       }
     }
     const probe = wert((f) => { f.betriebe[i].sonstige = n(b.sonstige) + 100; });
@@ -303,7 +302,7 @@ export function tipps(fall, heute = new Date()) {
     }
     if (kindMonate(k, fall.jahr) && (n(k.gdb) || k.hilflos)) {
       const v = -wert((f) => { f.kinder[i].gdb = '0'; f.kinder[i].hilflos = false; });
-      if (v >= 1) tipp(`kind-gdb-${i}`, 'info', 'kinder', `${name}: Pauschbetrag bringt euch ${euro(v)}`, `Beantrage in der Anlage Kind die Übertragung auf dich${fall.verheiratet ? ' und deine Partnerin oder deinen Partner' : ''}. Der Bescheid muss für ${fall.jahr} gelten. Neue oder geänderte Feststellungen übermittelt die Behörde seit 2026 elektronisch, dafür braucht sie die Steuer-ID. Arzt- und Therapiekosten sowie Hilfsmittel kannst du zusätzlich unter „Gesundheit und Hilfe“ eintragen.`);
+      if (v >= 1) tipp(`kind-gdb-${i}`, 'info', 'kinder', `${name}: Pauschbetrag bringt euch ${euro(v)}`, `In deinem Ergebnis ist er schon eingerechnet. Beim Übertragen an ELSTER beantragst du dafür die Übertragung auf dich${fall.verheiratet ? ' und deine Partnerin oder deinen Partner' : ''}. Der Bescheid muss für ${fall.jahr} gelten. Neue oder geänderte Feststellungen übermittelt die Behörde seit 2026 elektronisch, dafür braucht sie die Steuer-ID. Arzt- und Therapiekosten sowie Hilfsmittel kannst du zusätzlich unter „Gesundheit und Hilfe“ eintragen.`);
       if (!n(fall.pflegegrad)) {
         const pf = wert((f) => { f.pflegegrad = '2'; });
         if (pf >= 1) tipp(`kind-pflege-${i}`, 'geld', 'gesundheit', `Hat ${name} einen Pflegegrad?`, `Er wird unabhängig vom Grad der Behinderung festgestellt. Pflegst du dein Kind selbst, bringt schon Pflegegrad 2 zusätzlich ${euro(pf)}. Voraussetzung ist, dass du kein Geld dafür erhältst. Pflegegeld für das eigene Kind mit Behinderung schadet nicht.`, pf);

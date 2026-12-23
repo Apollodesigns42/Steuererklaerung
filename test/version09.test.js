@@ -23,6 +23,10 @@ test('Fünftelregelung', () => {
   assert.ok(tarifMitFuenftel(300000, 1000, 0, p, false) <= t(300000));
   assert.ok(rechne(lohn({ mehrjahr: 20000 })).erstattung > rechne(lohn()).erstattung);
 });
+test('Hinweis zu Zeile 10 verweist nicht auf ein ELSTER-Formular', () => {
+  const t = tipps(lohn({ mehrjahr: 1000 }), heute).find((x) => x.id === 'fuenftel-0');
+  assert.match(t.text, /Fünftelregelung.*schon eingerechnet/); assert.doesNotMatch(t.text, /Anlage/);
+});
 test('Aufgeteilte Ersatzleistungen wirken wie die Summe', () => {
   assert.equal(rechne(lohn({ elterngeld: 3000, krankengeld: 1000, kinderkrankengeld: 500 })).erstattung, rechne(lohn({ lohnersatz: 4500 })).erstattung);
 });
