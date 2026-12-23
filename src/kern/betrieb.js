@@ -31,7 +31,7 @@ export const vineAnsatz = (b) => (b.art === 'vine' ? n(b.vineWert) : b.art === '
 /** Vine als sonstige Einkünfte, § 22 Nr. 3 EStG: Freigrenze unter 256 €, keine Verluste. */
 function sonstigeEinkuenfte(b) {
   const ein = [{ name: 'Einnahmen aus Leistungen (Vine)', betrag: rund(vineAnsatz(b) + n(b.einnahmen)) }].filter((x) => x.betrag);
-  const aus = [{ name: 'Umsatzsteuer auf Vine', betrag: rund(n(b.vineUst)) }, { name: 'Übrige Werbungskosten', betrag: rund(n(b.sonstige)) }].filter((x) => x.betrag);
+  const aus = [{ name: 'Umsatzsteuer auf Vine', betrag: rund(n(b.vineUst)) }, { name: 'Umsatzsteuer auf Vine für frühere Jahre', betrag: rund(n(b.vineUstAlt)) }, { name: 'Übrige Werbungskosten', betrag: rund(n(b.sonstige)) }].filter((x) => x.betrag);
   const sum = (l) => l.reduce((s, x) => s + x.betrag, 0);
   const ueberschuss = rund(sum(ein) - sum(aus));
   return { name: b.name || 'Amazon Vine', art: b.art, sonstige: true, gewerblich: false, ein, aus, einnahmen: sum(ein), ausgaben: sum(aus),

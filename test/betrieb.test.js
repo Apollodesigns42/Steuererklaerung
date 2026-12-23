@@ -170,3 +170,15 @@ test('Gemietete Anlage beim Wechsel: keine Rückzahlung, Miet-Vorsteuer gegen Vi
   const l = elsterListe(f, rechne(f));
   assert.ok(l.some((x) => x.titel === 'Anlage SO: Amazon Vine') && !l.some((x) => x.titel.startsWith('Anlage EÜR')));
 });
+
+test('Umsatzsteuer für Vorjahre: Abzug bei Zahlung, aber kein jährlicher Vorteil des Wechsels', () => {
+  const b = betrieb({ art: 'vineSo', vineAnteil: 60, vineWert: 5000, vineUst: 400, vineUstAlt: 1500 });
+  const f = fall([b], {}, { ustStatus: 'regel', wPlan: true });
+  assert.equal(gewinn(b, 2026).gewinn, 1100);
+  assert.equal(wechsel(f, f.betriebe, 0.3).vineUst, 400);
+  assert.ok(tipps(f, heute).some((t) => t.id === 'so-ust-alt-0'));
+  const v = fall([{ ...b, vineUstAlt: 4000 }], {}, { ustStatus: 'regel' });
+  assert.equal(gewinn(v.betriebe[0], 2026).gewinn, 0);
+  const ids = tipps(v, heute).map((t) => t.id);
+  assert.ok(ids.includes('so-verlust-0') && !ids.includes('so-frei-0'));
+});

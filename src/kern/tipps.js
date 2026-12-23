@@ -151,6 +151,11 @@ export function tipps(fall, heute = new Date()) {
     const e = ergebnisVon(i), name = e.name;
     if (!e.einnahmen && !e.ausgaben) return;
     if (e.sonstige) {
+      if (n(b.vineUstAlt)) {
+        const v = -wert((f) => { f.betriebe[i].vineUstAlt = 0; });
+        tipp(`so-ust-alt-${i}`, 'pruefen', 'betrieb', `${name}: Nachgezahlte Umsatzsteuer ${v >= 1 ? `spart dir ${euro(v)}` : 'abziehen'}`, `Du hast ${euro(b.vineUstAlt)} für frühere Jahre im Jahr ${fall.jahr} gezahlt. Für den Abzug zählt das Jahr der Zahlung. Trage den Betrag in der Anlage SO als Werbungskosten ein und lege Umsatzsteuerbescheide und Zahlungsnachweise bereit. Der Teil für die Photovoltaik gehört nicht dazu.`);
+      }
+      if (e.ueberschuss < 0) { tipp(`so-verlust-${i}`, 'pruefen', 'betrieb', `${name}: Verlust von ${euro(-e.ueberschuss)} nicht verschenken`, `Mit deinem Lohn darfst du ihn nicht verrechnen, aber mit Vine-Einkünften aus dem Vorjahr oder aus späteren Jahren. Trage die Werbungskosten deshalb vollständig ein und prüfe im Bescheid, ob der Verlust berücksichtigt ist. In deinem Ergebnis hier ist er nicht enthalten.`); return; }
       if (e.ueberschuss < 256) { tipp(`so-frei-${i}`, 'info', 'betrieb', `${name}: steuerfrei`, `Deine sonstigen Einkünfte liegen mit ${euro(e.ueberschuss)} unter der Freigrenze von 256 €.`); return; }
       if (n(b.vineAnteil) < 100) {
         const v = -wert((f) => { f.betriebe[i].vineAnteil = 100; });
