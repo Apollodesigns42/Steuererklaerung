@@ -127,7 +127,7 @@ function formular(s) {
         teile.push(block(x.name || `Tätigkeit ${i + 1}`, false, x, g.felder, anlagen));
       });
       const neu = (art, name) => () => { f.betriebe.push({ ...neuerBetrieb(), art, name }); speichere(); zeichne(); };
-      teile.push(el('div', { className: 'reihe' }, knopf('Tätigkeit hinzufügen', neu('frei', '')), knopf('Amazon Vine hinzufügen', neu('vineSo', 'Amazon Vine'), 'zwei')));
+      teile.push(el('div', { className: 'reihe' }, knopf('Tätigkeit hinzufügen', neu('frei', '')), knopf('Amazon Vine hinzufügen', neu('vine', 'Amazon Vine'), 'zwei')));
     } else {
       f.kinder.forEach((k, i) => teile.push(block(k.name || `Kind ${i + 1}`, false, k, g.felder,
         knopf('Kind entfernen', () => { f.kinder.splice(i, 1); f.ausgeblendet = {}; speichere(); zeichne(); }, 'zwei klein'))));

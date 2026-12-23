@@ -4,7 +4,7 @@ import { afa, gewinn, pvFrei, wechsel } from '../src/kern/betrieb.js';
 import { rechne } from '../src/kern/rechner.js';
 import { tipps } from '../src/kern/tipps.js';
 import { elsterListe } from '../src/kern/elster.js';
-import { neuerFall, neuerBetrieb, neueAnlage, neuesKind, uebernimm, vervollstaendige } from '../src/kern/felder.js';
+import { neuerFall, neuerBetrieb, neueAnlage, neuesKind, neuePerson, uebernimm, vervollstaendige } from '../src/kern/felder.js';
 
 const heute = new Date(2026, 11, 23);
 const betrieb = (x) => ({ ...neuerBetrieb(), ...x });
@@ -181,4 +181,24 @@ test('Umsatzsteuer für Vorjahre: Abzug bei Zahlung, aber kein jährlicher Vorte
   assert.equal(gewinn(v.betriebe[0], 2026).gewinn, 0);
   const ids = tipps(v, heute).map((t) => t.id);
   assert.ok(ids.includes('so-verlust-0') && !ids.includes('so-frei-0'));
+});
+
+test('Vine als Gewerbe mit Prozentansatz: nachgezahlte Umsatzsteuer mindert auch den Lohn', () => {
+  const b = betrieb({ art: 'vine', vineAnteil: 60, vineWert: 5000, vineUst: 400, vineUstAlt: 4000 });
+  assert.equal(gewinn({ ...b, vineUst: 0, vineUstAlt: 0 }, 2026).gewinn, 3000);
+  assert.equal(gewinn({ ...b, vineUst: 0, vineUstAlt: 0, vineBetrieblich: 1000 }, 2026).gewinn, 2400);
+  assert.equal(gewinn(b, 2026, 0, true).gewinn, -1400);
+  const f = fall([b], {}, { ustStatus: 'regel', wPlan: true }), w = wechsel(f, f.betriebe, 0.3);
+  assert.equal(w.vineUst, 400); assert.equal(w.vineOffen, 0);
+  const ids = tipps(f, heute).map((t) => t.id);
+  assert.ok(ids.includes('so-ust-alt-0') && ids.includes('so-anteil-0') && ids.includes('w-vine-neu'));
+  assert.ok(!ids.includes('so-verlust-0') && !ids.includes('w-vine') && !ids.includes('vine-wert-0'));
+});
+test('Besonderes Kirchgeld nur in glaubensverschiedener Ehe und nur, wenn höher', () => {
+  const p = (k) => ({ ...neuePerson(), brutto: 40000, kirche: k });
+  const k = (a, b, kirchgeld) => rechne({ ...neuerFall(2026), verheiratet: true, personen: [p(a), p(b)], kirchgeld }).vergleich.zusammen;
+  assert.ok(k(false, true, 0) > k(false, true, 5000));
+  assert.equal(k(false, true, 1), k(false, true, 0));
+  assert.equal(k(true, true, 5000), k(true, true, 0));
+  assert.equal(k(false, false, 5000), k(false, false, 0));
 });

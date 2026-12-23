@@ -150,21 +150,25 @@ export function tipps(fall, heute = new Date()) {
   betriebe.forEach((b, i) => {
     const e = ergebnisVon(i), name = e.name;
     if (!e.einnahmen && !e.ausgaben) return;
-    if (e.sonstige) {
+    if (b.art === 'vine' || b.art === 'vineSo') {
+      const ort = e.sonstige ? 'in der Anlage SO als Werbungskosten' : 'in der Anlage EÜR als an das Finanzamt gezahlte Umsatzsteuer';
       if (n(b.vineUstAlt)) {
         const v = -wert((f) => { f.betriebe[i].vineUstAlt = 0; });
-        tipp(`so-ust-alt-${i}`, 'pruefen', 'betrieb', `${name}: Nachgezahlte Umsatzsteuer ${v >= 1 ? `spart dir ${euro(v)}` : 'abziehen'}`, `Du hast ${euro(b.vineUstAlt)} für frühere Jahre im Jahr ${fall.jahr} gezahlt. Für den Abzug zählt das Jahr der Zahlung. Trage den Betrag in der Anlage SO als Werbungskosten ein und lege Umsatzsteuerbescheide und Zahlungsnachweise bereit. Der Teil für die Photovoltaik gehört nicht dazu.`);
+        tipp(`so-ust-alt-${i}`, 'pruefen', 'betrieb', `${name}: Nachgezahlte Umsatzsteuer ${v >= 1 ? `spart dir ${euro(v)}` : 'abziehen'}`, `Du hast ${euro(b.vineUstAlt)} für frühere Jahre im Jahr ${fall.jahr} gezahlt. Für den Abzug zählt das Jahr der Zahlung. Trage den Betrag ${ort} ein und lege Umsatzsteuerbescheide und Zahlungsnachweise bereit. Der Teil für die Photovoltaik gehört nicht dazu.`);
       }
-      if (e.ueberschuss < 0) { tipp(`so-verlust-${i}`, 'pruefen', 'betrieb', `${name}: Verlust von ${euro(-e.ueberschuss)} nicht verschenken`, `Mit deinem Lohn darfst du ihn nicht verrechnen, aber mit Vine-Einkünften aus dem Vorjahr oder aus späteren Jahren. Trage die Werbungskosten deshalb vollständig ein und prüfe im Bescheid, ob der Verlust berücksichtigt ist. In deinem Ergebnis hier ist er nicht enthalten.`); return; }
-      if (e.ueberschuss < 256) { tipp(`so-frei-${i}`, 'info', 'betrieb', `${name}: steuerfrei`, `Deine sonstigen Einkünfte liegen mit ${euro(e.ueberschuss)} unter der Freigrenze von 256 €.`); return; }
-      if (n(b.vineAnteil) < 100) {
+      const frei = e.sonstige && e.ueberschuss < 256;
+      if (n(b.vineAnteil) < 100 && !frei) {
         const v = -wert((f) => { f.betriebe[i].vineAnteil = 100; });
         tipp(`so-anteil-${i}`, 'info', 'betrieb', `${name}: Der Ansatz mit ${n(b.vineAnteil)} % spart dir ${euro(v)}`, `Amazon meldet den vollen Wert. Reiche deshalb für ${fall.jahr} wieder die Amazon-Tabelle mit vollem und angesetztem Wert ein und begründe den Abschlag kurz. Dass er in Vorjahren anerkannt wurde, hilft dir, bindet das Finanzamt aber nicht für neue Jahre.`);
       }
-      if (fall.ustStatus === 'regel' && !n(b.vineUst)) {
+      if (fall.ustStatus === 'regel' && !n(b.vineUst) && !frei && (e.sonstige || n(b.vineUstAlt))) {
         const u = n(b.vineWert) * n(b.vineAnteil) / 100 * 19 / 119, v = wert((f) => { f.betriebe[i].vineUst = u; });
-        if (v >= 1) tipp(`so-ust-${i}`, 'pruefen', 'betrieb', `${name}: Hast du die Umsatzsteuer abgezogen?`, `Du zahlst auf Vine Umsatzsteuer. Steckt sie im angesetzten Wert, spricht viel dafür, dass du sie im Jahr der Zahlung als Werbungskosten abziehen kannst. Geschätzt sind das ${euro(u)}, also ${euro(v)} weniger Steuer. Sicher ist das nicht. Mach den Abzug in der Erklärung kenntlich oder frag vorher nach.`);
+        if (v >= 1) tipp(`so-ust-${i}`, 'pruefen', 'betrieb', `${name}: Hast du die Umsatzsteuer abgezogen?`, `Was du ${fall.jahr} an Umsatzsteuer für Vine schon gezahlt hast, trägst du ${ort} ein. Steckt sie im angesetzten Wert, sind das für das ganze Jahr geschätzt ${euro(u)}, also ${euro(v)} weniger Steuer.${e.sonstige ? ' Sicher ist das bei sonstigen Einkünften nicht. Mach den Abzug kenntlich oder frag vorher nach.' : ''}`);
       }
+    }
+    if (e.sonstige) {
+      if (e.ueberschuss < 0) tipp(`so-verlust-${i}`, 'pruefen', 'betrieb', `${name}: Verlust von ${euro(-e.ueberschuss)} nicht verschenken`, `Mit deinem Lohn darfst du ihn nicht verrechnen, aber mit Vine-Einkünften aus dem Vorjahr oder aus späteren Jahren. Trage die Werbungskosten deshalb vollständig ein und prüfe im Bescheid, ob der Verlust berücksichtigt ist. In deinem Ergebnis hier ist er nicht enthalten.`);
+      else if (e.ueberschuss < 256) tipp(`so-frei-${i}`, 'info', 'betrieb', `${name}: steuerfrei`, `Deine sonstigen Einkünfte liegen mit ${euro(e.ueberschuss)} unter der Freigrenze von 256 €.`);
       return;
     }
     const probe = wert((f) => { f.betriebe[i].sonstige = n(b.sonstige) + 100; });
@@ -186,9 +190,9 @@ export function tipps(fall, heute = new Date()) {
         const v = wert((f) => { f.betriebe[i].vineBetrieblich = e.vine.betrieblich + teil; });
         if (v >= 1 && !n(b.vineEntnahme)) tipp(`vine-betrieb-${i}`, 'geld', 'betrieb', 'Vine: Was nutzt du für deine Arbeit?',
           `${euro(e.vine.privat)} deiner Vine-Produkte sind als privat behalten erfasst und voll steuerpflichtig. Produkte, die du betrieblich nutzt, heben sich auf: Je ${euro(teil)} sparst du ${euro(v)}. Führe eine Liste mit Produkt, Datum, Wert und Verwendung.`, v);
-        if (!n(b.vineEntnahme)) tipp(`vine-wert-${i}`, 'info', 'betrieb', 'Vine: Der Amazon-Wert ist nicht in Stein gemeißelt',
+        if (!n(b.vineEntnahme) && n(b.vineAnteil) === 100) tipp(`vine-wert-${i}`, 'info', 'betrieb', 'Vine: Der Amazon-Wert ist nicht in Stein gemeißelt',
           'Maßgeblich ist der Marktwert. Liegt er unter dem Amazon-Wert, zum Beispiel bei No-Name-Produkten, sichere Screenshots günstigerer Angebote vom Empfangstag. Finanzämter handhaben das unterschiedlich, bleib deshalb bei der Methode deiner letzten Erklärungen oder kläre eine Änderung vorher.');
-        else tipp(`vine-abweichung-${i}`, 'pruefen', 'betrieb', 'Vine: Abweichender Wert', `Du setzt ${euro(e.vine.entnahme)} statt ${euro(e.vine.privat)} an. Amazon meldet seine Werte an die Steuerbehörden. Lege die Abweichung in der Erklärung offen und hebe Belege auf.`);
+        else if (n(b.vineEntnahme)) tipp(`vine-abweichung-${i}`, 'pruefen', 'betrieb', 'Vine: Abweichender Wert', `Du setzt ${euro(e.vine.entnahme)} statt ${euro(e.vine.privat)} an. Amazon meldet seine Werte an die Steuerbehörden. Lege die Abweichung in der Erklärung offen und hebe Belege auf.`);
       }
       if (n(b.vineVerkauft) && !n(b.vineErloes)) tipp(`vine-erloes-${i}`, 'pruefen', 'betrieb', 'Vine: Verkaufserlöse fehlen', 'Du hast verkaufte Produkte eingetragen, aber keine Erlöse. So ist dein Gewinn zu niedrig.');
       if (n(b.vineBetrieblich) + n(b.vineVerkauft) > n(b.vineWert)) tipp(`vine-summe-${i}`, 'pruefen', 'betrieb', 'Vine: Summen passen nicht', 'Betrieblich genutzte und verkaufte Produkte sind zusammen mehr wert als alle erhaltenen.');
@@ -226,7 +230,7 @@ export function tipps(fall, heute = new Date()) {
         `Entscheidend ist, wann du die Leistung erbringst, nicht wann der Kunde zahlt. Was du ${fall.jahr} noch erbringst, kostet Umsatzsteuer, auch bei Zahlung im neuen Jahr. Ab ${J} bleibt der volle Preis bei dir. Bei Geschäftskunden macht es keinen Unterschied.`, w.offeneAuftraege);
     }
     if (jahrLaeuft && w.vineUst) {
-      const anteil = n(betriebe.find((b) => b.art === 'vineSo').vineAnteil);
+      const anteil = n(betriebe.find((b) => b.art === 'vineSo' || (b.art === 'vine' && (n(b.vineUst) || n(b.vineUstAlt)))).vineAnteil);
       tipp('w-vine-neu', 'frist', 'wechsel', 'Vine: neue Produkte erst im Januar', `Bestellst und bewertest du erst ab 1.1.${J}, fällt keine Umsatzsteuer mehr an. Je 100 € Warenwert sparst du rund ${euro(anteil * 19 / 119)}.`);
     }
     if (w.saldo) tipp('w-saldo', 'info', 'wechsel', `Der Wechsel ${w.saldo > 0 ? 'bringt' : 'kostet'} dich rund ${euro(Math.abs(w.saldo))} im Jahr`,

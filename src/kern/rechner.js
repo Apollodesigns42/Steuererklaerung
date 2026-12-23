@@ -216,7 +216,9 @@ function bescheid(fall, opt) {
     const [a, b] = jeEinkunft.map((e) => grundtarif(e, p));
     kirchenAnteil = a + b ? (P[0].kirche ? a : b) / (a + b) : 0.5;
   }
-  const kirchensteuer = Math.floor(zuschlagBasis * kirchenAnteil * satz * 100) / 100;
+  // Glaubensverschiedene Ehe: Es gilt der höhere Betrag aus Kirchensteuer und besonderem Kirchgeld.
+  const kirchgeld = split && !!P[0].kirche !== !!P[1].kirche ? n(fall.kirchgeld) : 0;
+  const kirchensteuer = Math.max(kirchgeld, Math.floor(zuschlagBasis * kirchenAnteil * satz * 100) / 100);
 
   // Abgeltungsteuer
   let kest = 0, kestKirche = 0;

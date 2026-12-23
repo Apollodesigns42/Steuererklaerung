@@ -25,8 +25,12 @@ export function afa(a, jahr) {
   return 0;
 }
 
-/** Angesetzter Wert der Vine-Produkte. Manche Finanzämter lassen bei Anlage SO einen Prozentsatz zu. */
-export const vineAnsatz = (b) => (b.art === 'vine' ? n(b.vineWert) : b.art === 'vineSo' ? n(b.vineWert) * (Math.min(n(b.vineAnteil), 100) / 100) : 0);
+/** Angesetzter Anteil der Vine-Werte, 1 = voller Amazon-Wert. */
+const vineSatz = (b) => Math.min(n(b.vineAnteil ?? 100), 100) / 100;
+export const istVine = (b) => b.art === 'vine' || b.art === 'vineSo';
+export const vineAnsatz = (b) => (istVine(b) ? n(b.vineWert) * vineSatz(b) : 0);
+/** Behandelt die Person Vine schon als umsatzsteuerpflichtig? Bei Anlage SO ja, bei Gewerbe erst mit eingetragener Zahlung. */
+const vineMitUst = (b) => b.art === 'vineSo' || (b.art === 'vine' && (n(b.vineUst) > 0 || n(b.vineUstAlt) > 0));
 
 /** Vine als sonstige Einkünfte, § 22 Nr. 3 EStG: Freigrenze unter 256 €, keine Verluste. */
 function sonstigeEinkuenfte(b) {
@@ -46,14 +50,16 @@ export function gewinn(b, jahr, hoFrei = HOMEOFFICE.max, regel = false) {
   add(ein, 'Einnahmen', n(b.einnahmen));
   let vine = null;
   if (b.art === 'vine') {
-    const wert = n(b.vineWert), betrieblich = Math.min(n(b.vineBetrieblich), wert);
-    const verkauft = Math.min(n(b.vineVerkauft), wert - betrieblich), privat = wert - betrieblich - verkauft;
+    const s = vineSatz(b), wert = vineAnsatz(b), betrieblich = Math.min(n(b.vineBetrieblich) * s, wert);
+    const verkauft = Math.min(n(b.vineVerkauft) * s, wert - betrieblich), privat = wert - betrieblich - verkauft;
     const entnahme = n(b.vineEntnahme) ? Math.min(n(b.vineEntnahme), privat) : privat;
     vine = { wert, betrieblich, verkauft, privat, entnahme };
     add(ein, 'Erhaltene Vine-Produkte', wert);
     add(ein, 'Erlöse aus dem Verkauf von Vine-Produkten', n(b.vineErloes));
     add(ein, 'Entnahme privat behaltener Produkte', entnahme);
     add(aus, 'Wareneinsatz Vine-Produkte', wert);
+    add(aus, 'An das Finanzamt gezahlte Umsatzsteuer auf Vine', n(b.vineUst));
+    add(aus, 'An das Finanzamt gezahlte Umsatzsteuer auf Vine für frühere Jahre', n(b.vineUstAlt));
   }
   if (regel) {
     // Umsatzsteuer ist in der Überschussrechnung Einnahme bzw. Ausgabe, sobald sie fließt.
@@ -101,10 +107,9 @@ export function wechsel(f, betriebe, grenzsteuer) {
   const start = f.jahr + 1, zuKlein = f.ustStatus === 'regel';
   const umsatz = betriebe.reduce((s, b) => s + n(b.einnahmen) + n(b.vineErloes), 0) + n(f.pvEinspeisung);
   const vine = betriebe.reduce((s, b) => s + vineAnsatz(b), 0);
-  // Bei Anlage SO ist die Umsatzsteuer auf Vine bereits gelebte Praxis: gezahlter Betrag, sonst Schätzung.
-  const vineSo = betriebe.filter((b) => b.art === 'vineSo');
-  const vineUst = vineSo.reduce((s, b) => s + (n(b.vineUst) || ustAnteil(vineAnsatz(b))), 0);
-  const vineOffen = betriebe.reduce((s, b) => s + (b.art === 'vine' ? n(b.vineWert) : 0), 0);
+  // Gezahlter Betrag, sonst Schätzung.
+  const vineUst = betriebe.filter(vineMitUst).reduce((s, b) => s + (n(b.vineUst) || ustAnteil(vineAnsatz(b))), 0);
+  const vineOffen = betriebe.reduce((s, b) => s + (vineMitUst(b) ? 0 : vineAnsatz(b)), 0);
   const miete = f.pvModell === 'miete';
   const mietVorsteuer = miete ? n(f.pvMieteUst) * 12 : 0, eigenUst = n(f.pvEigenUst);
   // § 15a UStG: nur Gegenstände mit mehr als 1.000 € Vorsteuer (§ 44 UStDV), fünf Jahre ab Nutzung
