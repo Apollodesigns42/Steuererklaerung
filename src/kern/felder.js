@@ -99,7 +99,7 @@ export const SEITEN = [
     e('vorsteuer', 'Gezahlte Vorsteuer', 'Umsatzsteuer aus allen bezahlten Rechnungen, auch für Anschaffungen. Ohne Photovoltaik.', { wenn: (o, f) => f.ustStatus === 'regel' && o.art !== 'vineSo' }),
     e('ustGezahlt', 'Umsatzsteuer an das Finanzamt gezahlt', 'Im Steuerjahr abgeflossen. Ohne den Anteil der Photovoltaik.', { wenn: (o, f) => f.ustStatus === 'regel' && o.art !== 'vineSo' }),
     e('vineWert', 'Wert aller erhaltenen Vine-Produkte', 'Jahressumme laut Amazon-Steuerübersicht im Vine-Konto.', { wenn: (o) => o.art === 'vine' || o.art === 'vineSo' }),
-    z('vineAnteil', 'Davon steuerlich angesetzt (%)', 'Ohne Zustimmung des Finanzamts 100.', { ...S, wenn: (o) => o.art === 'vineSo' }),
+    z('vineAnteil', 'Davon steuerlich angesetzt (%)', '100, wenn du keinen Abschlag machst. Ein Abschlag gehört begründet und offengelegt.', { ...S, wenn: (o) => o.art === 'vineSo' }),
     e('vineUst', 'Umsatzsteuer auf Vine, im Steuerjahr ans Finanzamt gezahlt', 'Laut deinen Voranmeldungen, nur der Teil für Vine.', { wenn: (o) => o.art === 'vineSo' }),
     e('vineBetrieblich', 'Davon betrieblich genutzt', 'Zum Beispiel ein Mikrofon oder Licht für deine Arbeit. Wert laut Amazon.', { wenn: (o) => o.art === 'vine' }),
     e('vineVerkauft', 'Davon verkauft', 'Wert laut Amazon', { wenn: (o) => o.art === 'vine' }),

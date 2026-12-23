@@ -154,11 +154,11 @@ export function tipps(fall, heute = new Date()) {
       if (e.ueberschuss < 256) { tipp(`so-frei-${i}`, 'info', 'betrieb', `${name}: steuerfrei`, `Deine sonstigen Einkünfte liegen mit ${euro(e.ueberschuss)} unter der Freigrenze von 256 €.`); return; }
       if (n(b.vineAnteil) < 100) {
         const v = -wert((f) => { f.betriebe[i].vineAnteil = 100; });
-        tipp(`so-anteil-${i}`, 'info', 'betrieb', `${name}: Der Ansatz mit ${n(b.vineAnteil)} % spart dir ${euro(v)}`, `Bewahre die Zustimmung des Finanzamts auf und nenne sie in der Erklärung. Amazon meldet den vollen Wert, sonst fällt die Abweichung ohne Erklärung auf. Prüfe auch, ob die Zustimmung für ${fall.jahr} gilt.`);
+        tipp(`so-anteil-${i}`, 'info', 'betrieb', `${name}: Der Ansatz mit ${n(b.vineAnteil)} % spart dir ${euro(v)}`, `Amazon meldet den vollen Wert. Reiche deshalb für ${fall.jahr} wieder die Amazon-Tabelle mit vollem und angesetztem Wert ein und begründe den Abschlag kurz. Dass er in Vorjahren anerkannt wurde, hilft dir, bindet das Finanzamt aber nicht für neue Jahre.`);
       }
       if (fall.ustStatus === 'regel' && !n(b.vineUst)) {
         const u = n(b.vineWert) * n(b.vineAnteil) / 100 * 19 / 119, v = wert((f) => { f.betriebe[i].vineUst = u; });
-        if (v >= 1) tipp(`so-ust-${i}`, 'pruefen', 'betrieb', `${name}: Hast du die Umsatzsteuer abgezogen?`, `Du zahlst auf Vine Umsatzsteuer. Steckt sie im angesetzten Wert, spricht viel dafür, dass du sie im Jahr der Zahlung als Werbungskosten abziehen kannst. Geschätzt sind das ${euro(u)}, also ${euro(v)} weniger Steuer. Frag dein Finanzamt, wie es das bei der Zustimmung zum Wertansatz gemeint hat.`);
+        if (v >= 1) tipp(`so-ust-${i}`, 'pruefen', 'betrieb', `${name}: Hast du die Umsatzsteuer abgezogen?`, `Du zahlst auf Vine Umsatzsteuer. Steckt sie im angesetzten Wert, spricht viel dafür, dass du sie im Jahr der Zahlung als Werbungskosten abziehen kannst. Geschätzt sind das ${euro(u)}, also ${euro(v)} weniger Steuer. Sicher ist das nicht. Mach den Abzug in der Erklärung kenntlich oder frag vorher nach.`);
       }
       return;
     }
