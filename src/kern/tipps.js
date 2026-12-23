@@ -45,6 +45,9 @@ export function tipps(fall, heute = new Date()) {
   if (P.some((x) => x.andereEinkuenfte)) tipp('umfang', 'pruefen', 'person', 'Das Ergebnis ist unvollständig',
     'Renten, Vermietung und Auslandseinkünfte kann Steuerlotse noch nicht berechnen. Nutze die Werte hier nur für die übrigen Teile.');
 
+  if (P.some((x) => n(x.versorgung) || n(x.dba) || n(x.ate) || n(x.freibetragTuerkei))) tipp('umfang-lohn', 'pruefen', 'lohn', 'Das Ergebnis ist unvollständig',
+    'Versorgungsbezüge und steuerfreien Auslandslohn (Zeilen 8, 9, 16 und 29 bis 34) rechnet Steuerlotse nicht mit. Die Beträge stehen aber in deiner ELSTER-Liste.');
+
   // ---------- Arbeit ----------
   P.forEach((x, i) => {
     if (!n(x.brutto)) return;
@@ -108,14 +111,14 @@ export function tipps(fall, heute = new Date()) {
     }
     // ---------- Eingaben prüfen ----------
     const rvSoll = Math.min(n(x.brutto), p.bbgRente) * 0.093;
-    if (!x.beamter && n(x.brutto) > 25000 && n(x.rvAn) < rvSoll * 0.7) {
+    if (!x.beamter && n(x.brutto) > 25000 && n(x.rvAn) + n(x.rvAnWerk) < rvSoll * 0.7) {
       const v = wert((f) => { f.personen[i].rvAn = rvSoll; f.personen[i].rvAg = rvSoll; });
       tipp(`rv-${i}`, 'pruefen', 'lohn', `${vor(i)}Rentenbeitrag prüfen`,
-        `Zu ${euro(n(x.brutto))} Brutto passen etwa ${euro(rvSoll)} eigener Beitrag, eingetragen sind ${euro(n(x.rvAn))}. Schau in Zeile 23 der Lohnsteuerbescheinigung.${v >= 1 ? ` Mit diesem Wert stiege deine Erstattung um etwa ${euro(v)}.` : ''}`, 0);
+        `Zu ${euro(n(x.brutto))} Brutto passen etwa ${euro(rvSoll)} eigener Beitrag, eingetragen sind ${euro(n(x.rvAn) + n(x.rvAnWerk))}. Schau in Zeile 23 der Lohnsteuerbescheinigung.${v >= 1 ? ` Mit diesem Wert stiege deine Erstattung um etwa ${euro(v)}.` : ''}`, 0);
     }
     if (n(x.brutto) > 10000 && !n(x.kv)) tipp(`kv-${i}`, 'pruefen', 'lohn', `${vor(i)}Krankenversicherung fehlt`,
       'Ohne diesen Betrag ist dein Ergebnis deutlich zu niedrig. Er steht in Zeile 25 der Lohnsteuerbescheinigung oder in der Bescheinigung deiner privaten Versicherung.');
-    if (n(x.kv) && !n(x.kvAg) && !x.kvOhneKrankengeld && n(x.kv) > Math.min(n(x.brutto), 70000) * 0.13) tipp(`kvag-${i}`, 'pruefen', 'lohn', `${vor(i)}Zuschuss zur Krankenversicherung eintragen?`,
+    if (n(x.kv) && !n(x.kvAg) && !n(x.kvAgPrivat) && !x.kvOhneKrankengeld && n(x.kv) > Math.min(n(x.brutto), 70000) * 0.13) tipp(`kvag-${i}`, 'pruefen', 'lohn', `${vor(i)}Zuschuss zur Krankenversicherung eintragen?`,
       `${euro(n(x.kv))} sind für den eigenen Anteil ungewöhnlich viel. Meist steht dann in Zeile 24a und 24c ein Zuschuss des Arbeitgebers. Ohne ihn zeigt das Programm eine zu hohe Erstattung.`);
     if (n(x.mehrjahr)) {
       const v = -wert((f) => { f.personen[i].mehrjahr = 0; });
@@ -167,26 +170,20 @@ export function tipps(fall, heute = new Date()) {
   betriebe.forEach((b, i) => {
     const e = ergebnisVon(i), name = e.name;
     if (!e.einnahmen && !e.ausgaben) return;
-    if (b.art === 'vine' || b.art === 'vineSo') {
-      const ort = e.sonstige ? 'in der Anlage SO als Werbungskosten' : 'in der Anlage EÜR als an das Finanzamt gezahlte Umsatzsteuer';
+    if (b.art === 'vine') {
+      const ort = 'in der Anlage EÜR als an das Finanzamt gezahlte Umsatzsteuer';
       if (n(b.vineUstAlt)) {
         const v = -wert((f) => { f.betriebe[i].vineUstAlt = 0; });
         tipp(`so-ust-alt-${i}`, 'pruefen', 'betrieb', `${name}: Nachgezahlte Umsatzsteuer ${v >= 1 ? `spart dir ${euro(v)}` : 'abziehen'}`, `Du hast ${euro(b.vineUstAlt)} für frühere Jahre im Jahr ${fall.jahr} gezahlt. Für den Abzug zählt das Jahr der Zahlung. Trage den Betrag ${ort} ein und lege Umsatzsteuerbescheide und Zahlungsnachweise bereit. Der Teil für die Photovoltaik gehört nicht dazu.`);
       }
-      const frei = e.sonstige && e.ueberschuss < 256;
-      if (n(b.vineAnteil) < 100 && !frei) {
+      if (n(b.vineAnteil) < 100) {
         const v = -wert((f) => { f.betriebe[i].vineAnteil = 100; });
         tipp(`so-anteil-${i}`, 'info', 'betrieb', `${name}: Der Ansatz mit ${n(b.vineAnteil)} % spart dir ${euro(v)}`, `Amazon meldet den vollen Wert. Reiche deshalb für ${fall.jahr} wieder die Amazon-Tabelle mit vollem und angesetztem Wert ein und begründe den Abschlag kurz. Dass er in Vorjahren anerkannt wurde, hilft dir, bindet das Finanzamt aber nicht für neue Jahre.`);
       }
-      if (fall.ustStatus === 'regel' && !n(b.vineUst) && !frei && (e.sonstige || n(b.vineUstAlt))) {
+      if (fall.ustStatus === 'regel' && !n(b.vineUst) && n(b.vineUstAlt)) {
         const u = n(b.vineWert) * n(b.vineAnteil) / 100 * 19 / 119, v = wert((f) => { f.betriebe[i].vineUst = u; });
-        if (v >= 1) tipp(`so-ust-${i}`, 'pruefen', 'betrieb', `${name}: Hast du die Umsatzsteuer abgezogen?`, `Was du ${fall.jahr} an Umsatzsteuer für Vine schon gezahlt hast, trägst du ${ort} ein. Steckt sie im angesetzten Wert, sind das für das ganze Jahr geschätzt ${euro(u)}, also ${euro(v)} weniger Steuer.${e.sonstige ? ' Sicher ist das bei sonstigen Einkünften nicht. Mach den Abzug kenntlich oder frag vorher nach.' : ''}`);
+        if (v >= 1) tipp(`so-ust-${i}`, 'pruefen', 'betrieb', `${name}: Hast du die Umsatzsteuer abgezogen?`, `Was du ${fall.jahr} an Umsatzsteuer für Vine schon gezahlt hast, trägst du ${ort} ein. Steckt sie im angesetzten Wert, sind das für das ganze Jahr geschätzt ${euro(u)}, also ${euro(v)} weniger Steuer.`);
       }
-    }
-    if (e.sonstige) {
-      if (e.ueberschuss < 0) tipp(`so-verlust-${i}`, 'pruefen', 'betrieb', `${name}: Verlust von ${euro(-e.ueberschuss)} nicht verschenken`, `Mit deinem Lohn darfst du ihn nicht verrechnen, aber mit Vine-Einkünften aus dem Vorjahr oder aus späteren Jahren. Trage die Werbungskosten deshalb vollständig ein und prüfe im Bescheid, ob der Verlust berücksichtigt ist. In deinem Ergebnis hier ist er nicht enthalten.`);
-      else if (e.ueberschuss < 256) tipp(`so-frei-${i}`, 'info', 'betrieb', `${name}: steuerfrei`, `Deine sonstigen Einkünfte liegen mit ${euro(e.ueberschuss)} unter der Freigrenze von 256 €.`);
-      return;
     }
     const probe = wert((f) => { f.betriebe[i].sonstige = n(b.sonstige) + 100; });
     const leerFelder = [['telefon', 'Telefon und Internet'], ['km', 'Fahrten'], ['fortbildung', 'Fortbildung'], ['versicherung', 'Versicherungen']].filter(([k]) => !n(b[k])).map(([, t]) => t);
@@ -214,7 +211,7 @@ export function tipps(fall, heute = new Date()) {
       if (n(b.vineVerkauft) && !n(b.vineErloes)) tipp(`vine-erloes-${i}`, 'pruefen', 'betrieb', 'Vine: Verkaufserlöse fehlen', 'Du hast verkaufte Produkte eingetragen, aber keine Erlöse. So ist dein Gewinn zu niedrig.');
       if (n(b.vineBetrieblich) + n(b.vineVerkauft) > n(b.vineWert)) tipp(`vine-summe-${i}`, 'pruefen', 'betrieb', 'Vine: Summen passen nicht', 'Betrieblich genutzte und verkaufte Produkte sind zusammen mehr wert als alle erhaltenen.');
     }
-    if (!n(b.iab) && n(fall.wKaeufe) && e.gewinn > 0 && i === betriebe.reduce((m, _, k) => (!ergebnisVon(k).sonstige && (ergebnisVon(m).sonstige || ergebnisVon(k).gewinn > ergebnisVon(m).gewinn) ? k : m), 0)) {
+    if (!n(b.iab) && n(fall.wKaeufe) && e.gewinn > 0 && i === betriebe.reduce((m, _, k) => (ergebnisVon(k).gewinn > ergebnisVon(m).gewinn ? k : m), 0)) {
       const netto = n(fall.wKaeufe) / ((fall.ustStatus === 'regel') !== !!fall.wPlan ? 1.19 : 1), v = wert((f) => { f.betriebe[i].iab = Math.min(netto / 2, e.gewinn); });
       if (v >= 1) tipp('iab', 'geld', 'betrieb', `${name}: Kauf im neuen Jahr, Steuerersparnis schon jetzt`, `Für geplante Anschaffungen darfst du die Hälfte schon ${fall.jahr} abziehen (Investitionsabzugsbetrag). Bei deinen ${euro(n(fall.wKaeufe))} sind das ${euro(v)}. Bedingung: beweglich, mindestens 90 % betrieblich genutzt und innerhalb von drei Jahren gekauft. Kaufst du nicht, zahlst du die Steuer mit Zinsen nach.`, v);
     }
@@ -247,7 +244,7 @@ export function tipps(fall, heute = new Date()) {
         `Entscheidend ist, wann du die Leistung erbringst, nicht wann der Kunde zahlt. Was du ${fall.jahr} noch erbringst, kostet Umsatzsteuer, auch bei Zahlung im neuen Jahr. Ab ${J} bleibt der volle Preis bei dir. Bei Geschäftskunden macht es keinen Unterschied.`, w.offeneAuftraege);
     }
     if (jahrLaeuft && w.vineUst) {
-      const anteil = n(betriebe.find((b) => b.art === 'vineSo' || b.art === 'vine')?.vineAnteil ?? 100);
+      const anteil = n(betriebe.find((b) => b.art === 'vine')?.vineAnteil ?? 100);
       tipp('w-vine-neu', 'frist', 'wechsel', 'Vine: neue Produkte erst im Januar', `Bestellst und bewertest du erst ab 1.1.${J}, fällt keine Umsatzsteuer mehr an. Je 100 € Warenwert sparst du rund ${euro((anteil * 19 / 119) * (1 - grenzsatz))}.`);
     }
     if (w.saldo) tipp('w-saldo', 'info', 'wechsel', `Der Wechsel ${w.saldo > 0 ? 'bringt' : 'kostet'} dich rund ${euro(Math.abs(w.saldo))} im Jahr`,
@@ -285,7 +282,7 @@ export function tipps(fall, heute = new Date()) {
     if (wenig.length) tipp('ust-wenig', 'pruefen', 'ust', 'Zu wenig Umsatzsteuer gemeldet', `Nach deinen Eingaben fehlen: ${liste(wenig)}. Prüfe die Werte. Stimmen sie, musst du die Voranmeldung berichtigen.`);
     if (viel.length) tipp('ust-viel', 'info', 'ust', `${euro(viel.reduce((s, q) => s + q.d, 0))} zu viel Umsatzsteuer gemeldet`, `${liste(viel)}. Du brauchst die Voranmeldungen dafür nicht zu berichtigen. Mit den richtigen Jahreswerten in der Umsatzsteuererklärung bekommst du das Geld zurück.`);
     if (u.quartale.some((q) => q.preisFehlt)) tipp('ust-preis', 'pruefen', 'ust', 'Strompreis fehlt', 'Du hast Kilowattstunden ohne Preis eingetragen. Der Umsatz ist deshalb zu niedrig.');
-    const vb = betriebe.find((b) => b.art === 'vine' || b.art === 'vineSo');
+    const vb = betriebe.find((b) => b.art === 'vine');
     if (vb && fall.quartale.every((q) => n(q.vine)) && Math.abs(u.uebernahme.vineWert - n(vb.vineWert)) > 1) tipp('ust-vine', 'pruefen', 'ust', 'Vine: Quartale und Jahreswert passen nicht zusammen', `Die Quartale ergeben ${euro(u.uebernahme.vineWert, 2)}, bei der Einkommensteuer stehen ${euro(n(vb.vineWert), 2)}. Stornos fehlen oft in früh heruntergeladenen Tabellen. Maßgeblich ist die Tabelle für das ganze Jahr.`);
   }
 

@@ -46,7 +46,7 @@ export function uebernimmVine(fall, tabelle, anteil) {
   fall.vinePosten = { ...fall.vinePosten, ...tabelle.posten };
   const q = vineQuartale(fall.vinePosten, fall.jahr);
   fall.quartale.forEach((x, i) => { x.vine = Math.max(0, q[i]); });
-  let v = fall.betriebe.find((b) => b.art === 'vine' || b.art === 'vineSo');
+  let v = fall.betriebe.find((b) => b.art === 'vine');
   if (!v) fall.betriebe.push(v = { ...neuerBetrieb(), art: 'vine', name: 'Amazon Vine' });
   v.vineWert = Math.max(0, rund(q.reduce((a, b) => a + b, 0))); v.vineAnteil = anteil;
   return fall;
@@ -108,7 +108,7 @@ export function ziele(fall) {
     ...p('arbeitsmittel', 'Arbeitsmittel'), ...p('fortbildung', 'Fortbildung'), ...p('gewerkschaft', 'Gewerkschaft, Berufsverband'), ...p('sonstigeWk', 'Sonstige Ausgaben für den Job'),
     ...fall.kinder.map((x, nr) => ({ fuer: 'kind', nr, k: 'betreuung', titel: `Kinderbetreuung: ${rufname(x) || `Kind ${nr + 1}`}` })),
     ...p('versicherungen', 'Versicherung'), f('krankheit', 'Krankheitskosten'), f('spenden', 'Spende'),
-    ...fall.betriebe.flatMap((x, nr) => [...(x.art === 'vineSo' ? [] : [['waren', 'Waren'], ['telefon', 'Telefon, Software'], ['fortbildung', 'Fortbildung']]), ['sonstige', 'Übrige Ausgaben']].map(([k, t]) => ({ fuer: 'betrieb', nr, k, titel: `${x.name || `Tätigkeit ${nr + 1}`}: ${t}` }))),
+    ...fall.betriebe.flatMap((x, nr) => [['waren', 'Waren'], ['telefon', 'Telefon, Software'], ['fortbildung', 'Fortbildung'], ['sonstige', 'Übrige Ausgaben']].map(([k, t]) => ({ fuer: 'betrieb', nr, k, titel: `${x.name || `Tätigkeit ${nr + 1}`}: ${t}` }))),
   ].map((z) => ({ ...z, id: `${z.fuer}|${z.nr}|${z.k}` }));
 }
 export const passendesZiel = (fall, rubrik) => (rubrik ? ziele(fall).find((z) => z.k === rubrik && z.fuer === (ART[rubrik] || (rubrik === 'betreuung' ? 'kind' : 'person')))?.id || '' : '');
@@ -120,7 +120,7 @@ export function bucheBeleg(fall, beleg, zielId) {
   const z = ziele(fall).find((x) => x.id === zielId), buchungen = [];
   if (z) {
     // Bei Regelbesteuerung kommen betriebliche Ausgaben netto ins Feld, die Umsatzsteuer als Vorsteuer.
-    const getrennt = z.fuer === 'betrieb' && fall.ustStatus === 'regel' && fall.betriebe[z.nr].art !== 'vineSo' && n(beleg.ust) > 0;
+    const getrennt = z.fuer === 'betrieb' && fall.ustStatus === 'regel' && n(beleg.ust) > 0;
     buchungen.push({ fuer: z.fuer, nr: z.nr, k: z.k, betrag: rund(n(beleg.betrag) - (getrennt ? n(beleg.ust) : 0)) });
     if (getrennt) buchungen.push({ fuer: 'betrieb', nr: z.nr, k: 'vorsteuer', betrag: rund(n(beleg.ust)) });
     for (const b of buchungen) { const o = objekt(fall, b); o[b.k] = rund(n(o[b.k]) + b.betrag); }

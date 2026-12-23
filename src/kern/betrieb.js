@@ -28,24 +28,13 @@ export function afa(a, jahr) {
 
 /** Angesetzter Anteil der Vine-Werte, 1 = voller Amazon-Wert. */
 const vineSatz = (b) => Math.min(n(b.vineAnteil ?? 100), 100) / 100;
-export const istVine = (b) => b.art === 'vine' || b.art === 'vineSo';
+export const istVine = (b) => b.art === 'vine';
 export const vineAnsatz = (b) => (istVine(b) ? n(b.vineWert) * vineSatz(b) : 0);
-/** Behandelt die Person Vine schon als umsatzsteuerpflichtig? Bei Anlage SO ja, bei Gewerbe erst mit eingetragener Zahlung. */
-const vineMitUst = (b) => b.art === 'vineSo' || (b.art === 'vine' && (n(b.vineUst) > 0 || n(b.vineUstAlt) > 0));
-
-/** Vine als sonstige Einkünfte, § 22 Nr. 3 EStG: Freigrenze unter 256 €, keine Verluste. */
-function sonstigeEinkuenfte(b) {
-  const ein = [{ name: 'Einnahmen aus Leistungen (Vine)', betrag: rund(vineAnsatz(b) + n(b.einnahmen)) }].filter((x) => x.betrag);
-  const aus = [{ name: 'Umsatzsteuer auf Vine', betrag: rund(n(b.vineUst)) }, { name: 'Umsatzsteuer auf Vine für frühere Jahre', betrag: rund(n(b.vineUstAlt)) }, { name: 'Übrige Werbungskosten', betrag: rund(n(b.sonstige)) }].filter((x) => x.betrag);
-  const sum = (l) => l.reduce((s, x) => s + x.betrag, 0);
-  const ueberschuss = rund(sum(ein) - sum(aus));
-  return { name: b.name || 'Amazon Vine', art: b.art, sonstige: true, gewerblich: false, ein, aus, einnahmen: sum(ein), ausgaben: sum(aus),
-    ueberschuss, gewinn: ueberschuss < 256 ? 0 : ueberschuss, homeoffice: 0, iab: 0, vine: null, messbetrag: 0, gewerbesteuer: 0 };
-}
+/** Behandelt die Person Vine schon als umsatzsteuerpflichtig? Erst mit eingetragener Zahlung. */
+const vineMitUst = (b) => b.art === 'vine' && (n(b.vineUst) > 0 || n(b.vineUstAlt) > 0);
 
 /** Überschussrechnung eines Betriebs. hoFrei = noch nicht verbrauchte Homeoffice-Pauschale der Person. */
 export function gewinn(b, jahr, hoFrei = HOMEOFFICE.max, regel = false) {
-  if (b.art === 'vineSo') return sonstigeEinkuenfte(b);
   const ein = [], aus = [];
   const add = (l, name, betrag) => { if (betrag) l.push({ name, betrag: rund(betrag) }); };
   add(ein, 'Einnahmen', n(b.einnahmen));

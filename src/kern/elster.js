@@ -30,10 +30,13 @@ export function elsterListe(fall, ergebnis) {
   P.forEach((x, i) => {
     const nr = `n${i}`;
     blatt(nr, `Anlage N${wer(i)}`, [
-      ['Bruttoarbeitslohn', n(x.brutto), A], ['Arbeitslohn für mehrere Jahre, Entschädigungen (Zeile 10 der Bescheinigung)', n(x.mehrjahr), A], ['Kurzarbeitergeld (Zeile 15 der Bescheinigung)', n(x.kurzarbeitergeld), A], ['Lohnsteuer', n(x.lohnsteuer), A], ['Solidaritätszuschlag', n(x.soli), A], ['Kirchensteuer', n(x.kirchensteuer), A],
+      ['Bruttoarbeitslohn', n(x.brutto), A], ['Arbeitslohn für mehrere Jahre, Entschädigungen (Zeile 10 der Bescheinigung)', n(x.mehrjahr), A], ['Kurzarbeitergeld, Zuschuss zum Mutterschaftsgeld u. a. (Zeile 15 der Bescheinigung)', n(x.kurzarbeitergeld), A],
+      ['Entschädigungen (Zeile 19 der Bescheinigung)', n(x.entschaedigung), A], ['Versorgungsbezüge', n(x.versorgung), A], ['Versorgungsbezüge für mehrere Jahre', n(x.versorgungMehrjahr), A], ['Bemessungsgrundlage für den Versorgungsfreibetrag', n(x.versorgungBasis), A],
+      ['Jahr des Versorgungsbeginns', x.versorgungBeginn, A], ['Erster und letzter Monat der Versorgungsbezüge', x.versorgungMonate, A], ['Sterbegeld, Kapitalauszahlungen, Nachzahlungen', n(x.versorgungEinmal), A],
+      ['Steuerfreier Lohn nach Doppelbesteuerungsabkommen (Anlage N-AUS)', n(x.dba), A], ['Steuerfreier Lohn nach Auslandstätigkeitserlass (Anlage N-AUS)', n(x.ate), A], ['Freibetrag nach Abkommen mit der Türkei', n(x.freibetragTuerkei), A], ['Vom Arbeitgeber ausgezahltes Kindergeld', n(x.kindergeldAg), A], ['Lohnsteuer', n(x.lohnsteuer), A], ['Solidaritätszuschlag', n(x.soli), A], ['Kirchensteuer', n(x.kirchensteuer), A], ['Kirchensteuer des Ehepartners', n(x.kirchensteuerEhe), A],
       ['Erste Tätigkeitsstätte: Anschrift', x.arbeitsort], ['Erste Tätigkeitsstätte: aufgesucht an Tagen', n(x.wegTage), Z], ['Einfache Entfernung in km', Math.floor(n(x.wegKm)), Z],
       ['Davon mit eigenem oder überlassenem Pkw in km', x.wegAuto ? Math.floor(n(x.wegKm)) : 0, Z],
-      ['Aufwendungen für öffentliche Verkehrsmittel', n(x.oepnvKosten)], ['Arbeitgeberleistungen für den Weg', n(x.wegErstattung), A],
+      ['Aufwendungen für öffentliche Verkehrsmittel', n(x.oepnvKosten)], ['Steuerfreie Arbeitgeberleistungen für den Weg', n(x.wegErstattung), A], ['Pauschal besteuerte Arbeitgeberleistungen für den Weg', n(x.wegPauschal), A],
       ['Beiträge zu Berufsverbänden', n(x.gewerkschaft)], ['Arbeitsmittel', n(x.arbeitsmittel)],
       ['Homeoffice-Pauschale: Anzahl Tage', Math.min(n(x.homeofficeTage), 210), Z],
       ['Fortbildungskosten', n(x.fortbildung)], ['Bewerbungskosten', n(x.bewerbung)],
@@ -43,15 +46,15 @@ export function elsterListe(fall, ergebnis) {
       ['Weitere Werbungskosten: Sonstiges', n(x.sonstigeWk)],
       ['Auswärtstätigkeit: Fahrtkosten', n(x.reiseKm) * p.dienstreiseKm], ['Auswärtstätigkeit: Übernachtung und Nebenkosten', n(x.reiseKosten)],
       ['Verpflegung: Tage über 8 Stunden, An- und Abreise', n(x.reise8h), Z], ['Verpflegung: Tage mit 24 Stunden', n(x.reise24h), Z],
-      ['Vom Arbeitgeber steuerfrei ersetzt', n(x.reiseErstattung)],
+      ['Vom Arbeitgeber steuerfrei ersetzt', n(x.reiseErstattung)], ['Steuerfreie Verpflegungszuschüsse', n(x.verpflegungFrei), A],
     ], 'Prüfe übernommene Lohndaten gegen deine Lohnsteuerbescheinigung.');
     blatt(`dh${i}`, `Anlage N-Doppelte Haushaltsführung${wer(i)}`, [
       ['Kosten der Unterkunft im Jahr (höchstens 1.000 € je Monat)', Math.min(n(x.dhMiete), p.zweitwohnungMonat) * n(x.dhMonate)],
-      ['Entfernung für Heimfahrten in km', n(x.dhKm), Z], ['Anzahl der Heimfahrten', n(x.dhFahrten), Z],
+      ['Entfernung für Heimfahrten in km', n(x.dhKm), Z], ['Anzahl der Heimfahrten', n(x.dhFahrten), Z], ['Vom Arbeitgeber steuerfrei ersetzt', n(x.dhErstattung), A],
     ], 'ELSTER fragt zusätzlich nach Grund, Beginn und eigenem Hausstand.');
     blatt(`v${i}`, `Anlage Vorsorgeaufwand${wer(i)}`, [
-      ['Rentenversicherung, Arbeitnehmeranteil', n(x.rvAn), A], ['Rentenversicherung, Arbeitgeberanteil', n(x.rvAg), A],
-      ['Basisrente (Rürup)', n(x.ruerup), A], ['Krankenversicherung', n(x.kv), A], ['Pflegeversicherung', n(x.pv), A], ['Zuschuss des Arbeitgebers zur Krankenversicherung', n(x.kvAg), A], ['Zuschuss des Arbeitgebers zur Pflegeversicherung', n(x.pvAg), A], ['Arbeitslosenversicherung', n(x.av), A],
+      ['Rentenversicherung, Arbeitnehmeranteil', n(x.rvAn), A], ['Rentenversicherung, Arbeitgeberanteil', n(x.rvAg), A], ['Versorgungswerk, Arbeitnehmeranteil', n(x.rvAnWerk), A], ['Versorgungswerk, Arbeitgeberanteil', n(x.rvAgWerk), A],
+      ['Basisrente (Rürup)', n(x.ruerup), A], ['Krankenversicherung', n(x.kv), A], ['Pflegeversicherung', n(x.pv), A], ['Zuschuss des Arbeitgebers zur gesetzlichen Krankenversicherung', n(x.kvAg), A], ['Zuschuss des Arbeitgebers zur privaten Krankenversicherung', n(x.kvAgPrivat), A], ['Private Kranken- und Pflegeversicherung (Zeile 28 der Bescheinigung)', n(x.kvPrivat), A], ['Zuschuss des Arbeitgebers zur Pflegeversicherung', n(x.pvAg), A], ['Arbeitslosenversicherung', n(x.av), A],
       ['Kein Anspruch auf Krankengeld', x.kvOhneKrankengeld],
       ['Unfall-, Haftpflicht-, Risikoleben- und weitere Versicherungen', n(x.versicherungen)],
     ]);
@@ -64,11 +67,6 @@ export function elsterListe(fall, ergebnis) {
   });
 
   ergebnis.bescheide.flatMap((b) => b.betriebe).forEach((l, i) => l.forEach((b, j) => {
-    if (b.sonstige) {
-      blatt(`so${i}-${j}`, `Anlage SO: ${b.name}${wer(i)}`, [['Einnahmen aus Leistungen', b.einnahmen], ['Werbungskosten', b.ausgaben], ['Einkünfte', b.ueberschuss]],
-        'Unter „Leistungen“, Bezeichnung zum Beispiel „Produkttests Amazon Vine“. Setzt du nicht 100 % an, erkläre den Abschlag und reiche die Amazon-Tabelle als Beleg nach.');
-      return;
-    }
     const id = `eur${i}-${j}`;
     blatt(id, `Anlage EÜR: ${b.name}${wer(i)}`, [
       ...b.ein.map((x) => [x.name, x.betrag]), ...b.aus.map((x) => [x.name, x.betrag]), ['Gewinn oder Verlust', b.gewinn],

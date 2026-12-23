@@ -176,7 +176,7 @@ function ziel(fall, e, alle, anlegen) {
   if (e.fuer === 'fall') return fall;
   if (e.fuer === 'person') return fall.personen[e.nr];
   if (e.fuer === 'vine') {
-    let v = fall.betriebe.find((b) => b.art === 'vine' || b.art === 'vineSo');
+    let v = fall.betriebe.find((b) => b.art === 'vine');
     if (!v && anlegen) fall.betriebe.push(v = { ...neuerBetrieb(), art: 'vine', name: 'Amazon Vine', person: String(e.nr) });
     return v;
   }

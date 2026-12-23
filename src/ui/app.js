@@ -111,7 +111,7 @@ function feld(o, d, neu) {
   const gem = { id, 'aria-describedby': d.hilfe ? `${id}h` : null };
   let ein;
   if (d.typ === 'ja') ein = el('input', { ...gem, type: 'checkbox', checked: o[d.k], onchange: (e) => setze(e.target.checked) });
-  else if (d.typ === 'wahl') ein = el('select', { ...gem, onchange: (e) => setze(e.target.value) }, d.optionen.filter(([w]) => !d.nur || d.nur(o, w)).map(([w, t]) => el('option', { value: w, selected: String(o[d.k]) === w }, d.titel?.(w, f) || t)));
+  else if (d.typ === 'wahl') ein = el('select', { ...gem, onchange: (e) => setze(e.target.value) }, d.optionen.map(([w, t]) => el('option', { value: w, selected: String(o[d.k]) === w }, d.titel?.(w, f) || t)));
   else if (d.typ === 'text') ein = el('input', { ...gem, type: 'text', value: o[d.k], oninput: (e) => setze(e.target.value) });
   else if (d.typ === 'datum') ein = el('input', { ...gem, type: 'date', value: o[d.k], max: d.k === 'datum' || d.k.startsWith('pv') || d.k === 'geburt' ? `${f.jahr}-12-31` : null, onchange: (e) => setze(e.target.value) });
   else {
@@ -153,7 +153,7 @@ function formular(s) {
     else if (g.fuer === 'betrieb') {
       f.betriebe.forEach((x, i) => {
         const weg = knopf('Eintrag entfernen', () => { f.betriebe.splice(i, 1); zielEntfernt(f, 'betrieb', i); f.ausgeblendet = {}; speichere(); zeichne(); }, 'zwei');
-        const anlagen = x.art === 'vineSo' ? el('div', { className: 'reihe' }, weg) : el('div', {}, el('h3', {}, 'Anschaffungen'), el('p', { className: 'leise' }, 'Geräte, Möbel und Computer, auch aus Vorjahren. Bis 800 € netto zählen sie sofort voll.'),
+        const anlagen = el('div', {}, el('h3', {}, 'Anschaffungen'), el('p', { className: 'leise' }, 'Geräte, Möbel und Computer, auch aus Vorjahren. Bis 800 € netto zählen sie sofort voll.'),
           x.anlagen.map((a, j) => el('fieldset', {}, el('legend', {}, a.name || `Anschaffung ${j + 1}`), ANLAGE.filter((d) => !d.wenn || d.wenn(a, f)).map((d) => feld(a, d, zeichne)),
             knopf('Anschaffung entfernen', () => { x.anlagen.splice(j, 1); speichere(); zeichne(); }, 'zwei klein'))),
           el('div', { className: 'reihe' }, knopf('Anschaffung hinzufügen', () => { x.anlagen.push({ ...neueAnlage(), vorsteuer: f.ustStatus === 'regel' }); speichere(); zeichne(); }, 'zwei'),
@@ -195,7 +195,7 @@ function quartalTabelle(i) {
 function ustJahr() {
   const f = fall(), u = umsatzsteuer(f);
   if (u.leer) return el('div', { id: 'ustjahr' });
-  const vb = f.betriebe.find((b) => b.art === 'vine' || b.art === 'vineSo'), x = u.uebernahme, pv = +f.pvKwp > 0;
+  const vb = f.betriebe.find((b) => b.art === 'vine'), x = u.uebernahme, pv = +f.pvKwp > 0;
   return el('section', { className: 'gruppe', id: 'ustjahr' }, el('h2', {}, `Umsatzsteuererklärung ${f.jahr}`),
     u.offen ? el('p', { className: 'leise' }, 'Vollständig erst, wenn alle vier Quartale eingetragen sind. Noch nicht abgegebene Voranmeldungen zählen so, wie sie oben berechnet sind.') : null,
     el('table', {}, el('tbody', {},
@@ -260,7 +260,7 @@ function seiteErgebnis() {
       el('h2', {}, r.art === 'einzel' ? `Bescheid für ${rufname(f.personen[i]) || `Person ${i + 1}`}` : 'So kommt es zustande'),
       tab([...b.wk.map((w, j) => zeile(`Bruttoarbeitslohn${b.wk.length > 1 ? ` ${rufname(f.personen[j]) || `Person ${j + 1}`}` : ''}`, b.einkuenfte[j] + w.abzug)),
         ...b.wk.map((w) => zeile(w.ueberPauschale ? 'Werbungskosten' : 'Werbungskosten (Pauschale)', -w.abzug)),
-        ...b.betriebe.flat().map((x) => [`${x.sonstige ? 'Sonstige Einkünfte' : x.gewinn < 0 ? 'Verlust' : 'Gewinn'} ${x.name}`, x.gewinn]), zeile('Freibetrag für kleine Nebeneinkünfte', -b.haerte),
+        ...b.betriebe.flat().map((x) => [`${x.gewinn < 0 ? 'Verlust' : 'Gewinn'} ${x.name}`, x.gewinn]), zeile('Freibetrag für kleine Nebeneinkünfte', -b.haerte),
         b.guenstiger ? zeile('Kapitalerträge', b.kapital) : null, zeile('Entlastungsbetrag für Alleinerziehende', -b.alleinerziehend),
         zeile('Altersvorsorge', -b.vorsorge.alter), zeile('Übrige Versicherungen', -b.vorsorge.sonstige), zeile('Kirchensteuer, Spenden, Kinderbetreuung u. a.', -b.uebrigeSa),
         zeile('Riester-Beiträge', -(b.sonderausgaben - b.vorsorge.alter - b.vorsorge.sonstige - b.uebrigeSa)),
@@ -373,7 +373,7 @@ async function pruefeDatei(d) {
       const v = liesVine(await liesXlsx(bytes));
       if (!v) throw new Error('Das ist keine Vine-Tabelle von Amazon. Andere Excel-Dateien kann das Programm nicht auswerten.');
       if (!JAHRE.includes(v.jahr)) throw new Error(`Die Tabelle gehört zum Jahr ${v.jahr}. Das Programm kennt nur ${JAHRE.join(' und ')}.`);
-      const alt = daten.faelle[v.jahr]?.betriebe.find((b) => b.art === 'vine' || b.art === 'vineSo')?.vineAnteil;
+      const alt = daten.faelle[v.jahr]?.betriebe.find((b) => b.art === 'vine')?.vineAnteil;
       zeigen({ status: '', art: 'vine', vine: v, anteil: v.anteil ?? alt ?? 100 });
       return;
     }

@@ -149,16 +149,8 @@ test('ELSTER-Liste erinnert an die Umsatzsteuererklärung', () => {
   assert.ok(elsterListe(f, rechne(f)).some((b) => b.id === 'ust'));
 });
 
-test('Vine als sonstige Einkünfte: Prozentansatz, Freigrenze, kein Verlust, kein Gewerbe', () => {
-  const g = (x) => gewinn(betrieb({ art: 'vineSo', vineAnteil: 60, ...x }), 2026);
-  assert.equal(g({ vineWert: 3000 }).gewinn, 1800);
-  assert.equal(g({ vineWert: 3000, vineUst: 287.4 }).gewinn, 1512.6);
-  assert.equal(g({ vineWert: 425 }).gewinn, 0);
-  assert.equal(g({ vineWert: 100, sonstige: 500 }).gewinn, 0);
-  assert.equal(g({ vineWert: 90000 }).messbetrag, 0);
-});
 test('Gemietete Anlage beim Wechsel: keine Rückzahlung, Miet-Vorsteuer gegen Vine', () => {
-  const b = betrieb({ art: 'vineSo', vineAnteil: 60, vineWert: 3000, vineUst: 300 });
+  const b = betrieb({ art: 'vine', vineAnteil: 60, vineWert: 3000, vineUst: 300 });
   const f = fall([b], {}, { ustStatus: 'regel', wPlan: true, pvModell: 'miete', pvKwp: 9, pvDatum: '2022-07-01', pvPreis: 17850, pvUst: '19', pvVorsteuer: true, pvMieteUst: 20, pvEigenUst: 90 });
   const w = wechsel(f, f.betriebe, 0.3);
   assert.equal(w.berichtigungSumme, 0);
@@ -167,21 +159,9 @@ test('Gemietete Anlage beim Wechsel: keine Rückzahlung, Miet-Vorsteuer gegen Vi
   const ids = tipps(f, heute).map((t) => t.id);
   assert.ok(ids.includes('pv-miete') && ids.includes('w-vine-neu') && ids.includes('so-anteil-0'));
   assert.ok(!ids.includes('w-kauf') && !ids.includes('w-auftraege'));
-  assert.ok(!ids.includes('w-15a') && !ids.includes('w-pv-daten') && !ids.includes('w-vine') && !ids.includes('ba-0'));
+  assert.ok(!ids.includes('w-15a') && !ids.includes('w-pv-daten') && !ids.includes('w-vine'));
   const l = elsterListe(f, rechne(f));
-  assert.ok(l.some((x) => x.titel === 'Anlage SO: Amazon Vine') && !l.some((x) => x.titel.startsWith('Anlage EÜR')));
-});
-
-test('Umsatzsteuer für Vorjahre: Abzug bei Zahlung, aber kein jährlicher Vorteil des Wechsels', () => {
-  const b = betrieb({ art: 'vineSo', vineAnteil: 60, vineWert: 5000, vineUst: 400, vineUstAlt: 1500 });
-  const f = fall([b], {}, { ustStatus: 'regel', wPlan: true });
-  assert.equal(gewinn(b, 2026).gewinn, 1100);
-  assert.equal(wechsel(f, f.betriebe, 0.3).vineUst, 400);
-  assert.ok(tipps(f, heute).some((t) => t.id === 'so-ust-alt-0'));
-  const v = fall([{ ...b, vineUstAlt: 4000 }], {}, { ustStatus: 'regel' });
-  assert.equal(gewinn(v.betriebe[0], 2026).gewinn, 0);
-  const ids = tipps(v, heute).map((t) => t.id);
-  assert.ok(ids.includes('so-verlust-0') && !ids.includes('so-frei-0'));
+  assert.ok(l.some((x) => x.titel.startsWith('Anlage EÜR')) && !l.some((x) => x.titel.startsWith('Anlage SO')));
 });
 
 test('Vine als Gewerbe mit Prozentansatz: nachgezahlte Umsatzsteuer mindert auch den Lohn', () => {

@@ -5,7 +5,7 @@ import { rechne, tarif, tarifMitFuenftel } from '../src/kern/rechner.js';
 import { tipps } from '../src/kern/tipps.js';
 import { wechsel } from '../src/kern/betrieb.js';
 import { gleicheAb } from '../src/kern/umsatzsteuer.js';
-import { neuerFall, neuerBetrieb, neuesKind, ergaenze } from '../src/kern/felder.js';
+import { neuerFall, neuerBetrieb, neuesKind, ergaenze, vervollstaendige, SEITEN } from '../src/kern/felder.js';
 
 const lohn = (x = {}) => { const f = neuerFall(2026); Object.assign(f.personen[0], { brutto: 60000, lohnsteuer: 10000, rvAn: 5580, rvAg: 5580, kv: 5000, pv: 1100 }, x); return f; };
 const heute = new Date(2026, 11, 23);
@@ -56,4 +56,21 @@ test('Ergänzen füllt nur Lücken', () => {
   assert.deepEqual([z.ort, z.spenden, p.name, p.nachname, p.geburt, p.wegKm, p.brutto], ['Musterstadt', 0, 'Max Moritz', 'Muster', '1980-02-01', 20, 100]);
   assert.deepEqual([z.verheiratet, z.personen[1].name, z.personen[1].wegAuto, z.betriebe.length, z.betriebe[0].vineWert], [true, 'Erika', true, 1, 0]);
   assert.deepEqual(z.kinder.map((k) => [k.name, k.gdb, k.betreuung]), [['Lena Marie', '30', 0], ['Tom', '0', 0]]);
+});
+
+test('Alle Zeilen der Lohnsteuerbescheinigung haben ein Feld und wirken richtig', () => {
+  const labels = SEITEN.find((x) => x.id === 'lohn').gruppen.flatMap((g) => g.felder).map((x) => x.label).join('\n');
+  for (const z of ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '15', '16a', '16b', '17', '18', '19', '20', '21', '22a', '22b', '23a', '23b', '24a', '24b', '24c', '25', '26', '27', '28', '29', '30', '31', '32', '33', '34']) assert.match(labels, new RegExp(`Zeile ${z}:`), z);
+  const r = (x) => rechne(lohn(x)).erstattung, weg = { wegKm: 40, wegTage: 200, wegAuto: true };
+  assert.equal(r({ kv: 9000, kvAgPrivat: 4000 }), r({ kv: 5000 }));
+  assert.equal(r({ rvAn: 0, rvAg: 0, rvAnWerk: 5580, rvAgWerk: 5580 }), r({}));
+  assert.equal(r({ kirchensteuer: 300, kirchensteuerEhe: 200 }), r({ kirchensteuer: 500 }));
+  assert.equal(r({ mehrjahr: 20000 }), r({ mehrjahr: 5000, entschaedigung: 15000 }));
+  assert.equal(r({ ...weg, wegErstattung: 300, wegPauschal: 200 }), r({ ...weg, wegErstattung: 500 }));
+  assert.equal(r({ ...weg, reise24h: 50, verpflegungFrei: 400 }), r({ ...weg, reise24h: 50, reiseErstattung: 400 }));
+  assert.ok(r({ ...weg, dhMiete: 500, dhMonate: 12, dhErstattung: 2000 }) < r({ ...weg, dhMiete: 500, dhMonate: 12 }));
+  assert.ok(tipps(lohn({ dba: 100 }), heute).some((t) => t.id === 'umfang-lohn'));
+});
+test('Alte Einordnung von Vine wird beim Laden zu Gewerbe', () => {
+  assert.equal(vervollstaendige({ jahr: 2026, betriebe: [{ art: 'vineSo', vineWert: 5 }] }).betriebe[0].art, 'vine');
 });

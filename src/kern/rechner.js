@@ -30,7 +30,10 @@ const ERSATZ = ['elterngeld', 'mutterschaftsgeld', 'krankengeld', 'kinderkranken
 export const lohnersatzSumme = (x) => summe(ERSATZ, (k) => n(x[k]));
 export const ohneLohnersatz = (x) => { for (const k of ERSATZ) x[k] = 0; };
 /** Eigener Beitrag nach Abzug des steuerfreien Arbeitgeberzuschusses (Zeile 24 der Lohnsteuerbescheinigung). */
-export const kvEigen = (x) => pos(n(x.kv) - n(x.kvAg));
+export const kvEigen = (x) => pos(n(x.kv) - n(x.kvAg) - n(x.kvAgPrivat));
+/** Kirchensteuer aus den Zeilen 6 und 7. */
+const kirchenLohn = (x) => n(x.kirchensteuer) + n(x.kirchensteuerEhe);
+const rvAn = (x) => n(x.rvAn) + n(x.rvAnWerk), rvAg = (x) => n(x.rvAg) + n(x.rvAgWerk);
 export const pvEigen = (x) => pos(n(x.pv) - n(x.pvAg));
 
 /** Fünftelregelung § 34 Abs. 1 EStG für Arbeitslohn aus mehreren Jahren. Gilt nur, wenn sie günstiger ist. */
@@ -74,7 +77,7 @@ export function werbungskosten(x, p, haushaltPersonen = 1) {
   let weg = entfernungspauschale(x.wegKm, x.wegTage, p);
   if (!x.wegAuto) weg = Math.min(weg, p.ohneAutoMax);
   weg = Math.max(weg, n(x.oepnvKosten));
-  add('weg', 'Weg zur Arbeit', pos(weg - n(x.wegErstattung)));
+  add('weg', 'Weg zur Arbeit', pos(weg - n(x.wegErstattung) - n(x.wegPauschal)));
   add('homeoffice', 'Homeoffice-Pauschale', Math.min(n(x.homeofficeTage) * p.homeofficeTag, p.homeofficeMax - n(x.homeofficeBetrieb)));
   add('arbeitsmittel', 'Arbeitsmittel', n(x.arbeitsmittel));
   add('fortbildung', 'Fortbildung', n(x.fortbildung));
@@ -82,9 +85,9 @@ export function werbungskosten(x, p, haushaltPersonen = 1) {
   add('telefon', 'Telefon und Internet', Math.min(n(x.telefonMonat) * 0.2, 20) * n(x.telefonMonate));
   add('konto', 'Kontoführung', n(x.konto));
   add('reise', 'Dienstreisen', pos(n(x.reise8h) * p.verpflegung8h + n(x.reise24h) * p.verpflegung24h
-    + n(x.reiseKm) * p.dienstreiseKm + n(x.reiseKosten) - n(x.reiseErstattung)));
-  add('zweitwohnung', 'Doppelte Haushaltsführung', Math.min(n(x.dhMiete), p.zweitwohnungMonat) * n(x.dhMonate)
-    + entfernungspauschale(x.dhKm, x.dhFahrten, p));
+    + n(x.reiseKm) * p.dienstreiseKm + n(x.reiseKosten) - n(x.reiseErstattung) - n(x.verpflegungFrei)));
+  add('zweitwohnung', 'Doppelte Haushaltsführung', pos(Math.min(n(x.dhMiete), p.zweitwohnungMonat) * n(x.dhMonate)
+    + entfernungspauschale(x.dhKm, x.dhFahrten, p) - n(x.dhErstattung)));
   add('umzug', 'Beruflicher Umzug', n(x.umzugKosten)
     + (x.umzug ? p.umzugBerechtigter + (haushaltPersonen - 1) * p.umzugWeitere : 0));
   add('sonstige', 'Sonstige Werbungskosten', n(x.sonstigeWk));
@@ -107,8 +110,8 @@ export function zumutbareBelastung(gde, kinder, splitting) {
 
 function vorsorge(personen, p) {
   const z = personen.length;
-  const alterGesamt = summe(personen, (x) => n(x.rvAn) + n(x.rvAg) + n(x.ruerup));
-  const alter = pos(Math.min(alterGesamt, p.altersvorsorgeMax * z) - summe(personen, (x) => n(x.rvAg)));
+  const alterGesamt = summe(personen, (x) => rvAn(x) + rvAg(x) + n(x.ruerup));
+  const alter = pos(Math.min(alterGesamt, p.altersvorsorgeMax * z) - summe(personen, rvAg));
   // 4 % der gesetzlichen Krankenversicherung entfallen auf das Krankengeld und zählen nicht zur Basisabsicherung.
   const basis = summe(personen, (x) => kvEigen(x) * (x.kvOhneKrankengeld ? 1 : 0.96) + pvEigen(x));
   const weitere = summe(personen, (x) => (x.kvOhneKrankengeld ? 0 : kvEigen(x) * 0.04) + n(x.av) + n(x.versicherungen));
@@ -162,7 +165,7 @@ function bescheid(fall, opt) {
 
   // Sonderausgaben
   const vs = vorsorge(P, p);
-  const kirche = pos(summe(P, (x) => n(x.kirchensteuer) + n(x.kirchensteuerGezahlt) - n(x.kirchensteuerErstattet)));
+  const kirche = pos(summe(P, (x) => kirchenLohn(x) + n(x.kirchensteuerGezahlt) - n(x.kirchensteuerErstattet)));
   const spenden = Math.min(n(fall.spenden) * teil, pos(gde) * 0.2);
   const partei = n(fall.parteispenden) * teil;
   const parteiErm = Math.min(partei * 0.5, p.parteiErmaessigungMax * z);
@@ -201,7 +204,7 @@ function bescheid(fall, opt) {
 
   // Tarif, Kinderfreibetrag gegen Kindergeld
   const lohnersatz = summe(P, (x) => pos(lohnersatzSumme(x) - pos(p.arbeitnehmerPauschbetrag - n(x.brutto))));
-  const mehrjahr = summe(P, (x) => Math.min(n(x.mehrjahr), n(x.brutto)));
+  const mehrjahr = summe(P, (x) => Math.min(n(x.mehrjahr) + n(x.entschaedigung), n(x.brutto)));
   const kfb = summe(kinder, (k) => k.freibetrag), kindergeld = summe(kinder, (k) => k.kindergeld);
   const steuerOhne = tarifMitFuenftel(zvE, mehrjahr, lohnersatz, p, split);
   const steuerMit = kfb ? tarifMitFuenftel(zvE - kfb, mehrjahr, lohnersatz, p, split) : steuerOhne;
@@ -246,7 +249,7 @@ function bescheid(fall, opt) {
   const kapitalSteuer = cent(kest + kest * 0.055 + kestKirche);
 
   const festgesetzt = cent(est + soliBetrag + kirchensteuer + kapitalSteuer);
-  const gezahlt = cent(summe(P, (x) => n(x.lohnsteuer) + n(x.soli) + n(x.kirchensteuer)
+  const gezahlt = cent(summe(P, (x) => n(x.lohnsteuer) + n(x.soli) + kirchenLohn(x)
     + n(x.kest) + n(x.kestSoli) + n(x.kestKirche)) + n(fall.vorauszahlungen) * teil);
 
   return {
