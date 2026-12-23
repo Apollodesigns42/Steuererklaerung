@@ -1,0 +1,47 @@
+# Steuerlotse
+
+Windows-Programm für die private Einkommensteuererklärung 2025 und 2026. Jeder Tipp wird mit den eigenen Zahlen
+durchgerechnet: Steuerlotse berechnet die Steuer mit und ohne die Änderung und zeigt die Differenz in Euro.
+
+## Benutzen
+
+1. `Steuerlotse-win32-x64.zip` entpacken und `Steuerlotse.exe` starten. Windows warnt beim ersten Start,
+   weil das Programm nicht signiert ist: „Weitere Informationen“ und dann „Trotzdem ausführen“.
+2. Lohnsteuerbescheinigung und Belege eintragen. Die Tipps stehen rechts neben jeder Seite.
+3. Unter „An ELSTER übertragen“ die Werte nach [Mein ELSTER](https://www.elster.de) übernehmen und dort absenden.
+
+## Was es kann
+
+Lohn (auch für Paare, mit Vergleich gemeinsam/getrennt), Arbeitsweg, Homeoffice, Dienstreisen, Zweitwohnung, Umzug,
+Kinder, Versicherungen, Riester, Basisrente, Haushalt und Handwerker, energetische Sanierung, Krankheitskosten,
+Behinderung, Pflege, Unterhalt, Geldanlage, Spenden, Soli und Kirchensteuer.
+
+## Was es nicht kann
+
+- **Direkt an das Finanzamt senden.** Dafür braucht es die ELSTER-Bibliothek ERiC und eine Hersteller-ID.
+  Beides gibt es nur nach Registrierung im [ELSTER-Entwicklerbereich](https://www.elster.de/eportal/infoseite/entwickler).
+- Renten, Pensionen, Vermietung, Selbstständigkeit, Gewerbe, Auslandseinkünfte, Abfindungen, Kapitalverluste.
+- Altersentlastungsbetrag, gekürzter Vorsorge-Höchstbetrag für Beamte, besonderes Kirchgeld, Kappung der Kirchensteuer.
+
+Die Berechnung ist unverbindlich und ersetzt keine Steuerberatung.
+
+## Datenschutz
+
+Das Programm überträgt keine Daten. Alle Netzwerkzugriffe sind gesperrt, der Knopf „Mein ELSTER öffnen“ startet nur den
+normalen Browser. Eingaben sind mit dem Windows-Konto verschlüsselt, Sicherungen mit einem eigenen Passwort (AES-256).
+
+## Entwickeln
+
+```
+npm install
+npm test
+npm start
+npm run dist    # Windows-Programm nach dist/
+```
+
+- `src/kern/parameter.js`: Steuerwerte je Jahr
+- `src/kern/rechner.js`: Steuerberechnung
+- `src/kern/tipps.js`: Tipps
+- `src/kern/elster.js`: Übertragungsliste
+- `src/kern/felder.js`: Formulare
+- `src/ui/`: Oberfläche

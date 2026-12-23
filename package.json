@@ -1,0 +1,19 @@
+{
+  "name": "steuerlotse",
+  "productName": "Steuerlotse",
+  "version": "0.1.0",
+  "description": "Einkommensteuererklärung mit persönlich durchgerechneten Tipps",
+  "private": true,
+  "type": "module",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test test/*.test.js",
+    "dist": "electron-packager . Steuerlotse --platform=win32 --arch=x64 --out=dist --overwrite --ignore=^/test --ignore=^/dist"
+  },
+  "engines": { "node": ">=22.12" },
+  "devDependencies": {
+    "@electron/packager": "20.3.1",
+    "electron": "45.8.2"
+  }
+}
