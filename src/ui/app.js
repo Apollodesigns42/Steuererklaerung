@@ -8,7 +8,7 @@ import { umsatzsteuer, abgabe, gleicheAb } from '../kern/umsatzsteuer.js';
 import { liesProtokoll, uebernimmEintraege, bisher } from '../kern/einlesen.js';
 import { liesPdf, liesFoto } from './pdfleser.js';
 import { liesXlsx } from '../kern/xlsx.js';
-import { liesVine, vineQuartale, uebernimmVine, liesVoranmeldung, uebernimmVoranmeldung, liesRechnung, ziele, passendesZiel, bucheBeleg, entferneBeleg, zielEntfernt, belegListe } from '../kern/belege.js';
+import { liesVine, vineQuartale, uebernimmVine, liesVoranmeldung, uebernimmVoranmeldung, liesRechnung, ziele, passendesZiel, bucheBeleg, entferneBeleg, zielEntfernt, belegListe, nurArbeitskosten, arbeitBrutto, arbeitsBeleg } from '../kern/belege.js';
 import { zahl, zeige } from './format.js';
 
 const $ = (id) => document.getElementById(id);
@@ -170,6 +170,7 @@ function formular(s) {
       teile.push(knopf('Kind hinzufügen', () => { f.kinder.push(neuesKind()); speichere(); zeichne(); }));
     }
   }
+  if (s.id === 'haushalt') teile.push(...rechnungen());
   if (s.id === 'arbeit') f.personen.slice(0, f.verheiratet ? 2 : 1).forEach((_, i) => teile.push(wkTabelle(i)));
   if (s.id === 'wechsel' && f.wPlan && f.ustStatus !== 'offen') teile.push(wechselTabelle());
   const i = SEITEN.indexOf(s);
@@ -211,6 +212,39 @@ function ustJahr() {
       if (pv) Object.assign(f, { pvEigenUst: x.pvEigenUst, pvEinspeisung: x.pvEinspeisung });
       speichere(); zeichne(); melde('Übernommen', 'Die Werte stehen jetzt bei Vine und Photovoltaik.');
     }, 'zwei'))) : null);
+}
+
+const ANGABE = { k: 'angabe', label: 'Der Betrag ist', typ: 'wahl', hilfe: 'Wähle „brutto“ auch, wenn auf der Rechnung gar keine Mehrwertsteuer steht.',
+  optionen: [['', 'Bitte wählen'], ['netto', 'netto, 19 % dazurechnen'], ['brutto', 'brutto, so übernehmen']] };
+/** Felder für Arbeitskosten mit laufend angezeigtem Bruttobetrag. */
+function arbeitsFelder(w, hilfe) {
+  const text = () => (w.betrag > 0 && w.angabe ? `Eingetragen werden ${euro(arbeitBrutto(w.betrag, w.angabe), 2)}.` : '');
+  const summe = el('p', { className: 'leise', role: 'status' }, text()), neu = () => { summe.textContent = text(); };
+  return el('div', { oninput: neu, onchange: neu }, feld(w, { k: 'betrag', label: 'Arbeits- und Fahrtkosten', typ: 'euro', hilfe }, neu), feld(w, ANGABE, neu), summe);
+}
+const belegFehler = (w, f) => (!w.datum ? 'Trage ein, wann du bezahlt hast.' : !w.datum.startsWith(f.jahr) ? `Der Beleg wurde nicht ${f.jahr} bezahlt. Es zählt das Jahr der Zahlung. Wähle oben das passende Steuerjahr oder ändere das Datum.`
+  : !(w.betrag > 0) ? 'Trage einen Betrag ein.' : nurArbeitskosten(w.ziel) && !w.angabe ? 'Wähle aus, ob der Betrag netto oder brutto ist.' : '');
+const belegTabelle = (f, liste) => el('table', {}, el('tbody', {}, liste.map((x) => el('tr', {},
+  el('th', { scope: 'row' }, x.absender || x.datei || 'Rechnung', el('small', { className: 'leise' }, ` ${x.datum.split('-').reverse().join('.')} · ${x.titel}${x.netto ? ` · ${euro(x.netto, 2)} netto` : ''}`)), el('td', {}, euro(x.betrag, 2)),
+  el('td', {}, knopf('Entfernen', () => { entferneBeleg(f, x.hash); delete f.dateien[x.kennung]; speichere(); zeichne(); }, 'zwei klein'))))));
+
+let rechnung;
+/** Rechnungen von Hand eintragen, ohne Datei. */
+function rechnungen() {
+  const f = fall(), w = rechnung ||= { ziel: 'fall|0|handwerker', absender: '', datum: '', betrag: 0, angabe: '' };
+  const da = f.belege.filter((b) => b.buchungen.some((x) => ['handwerker', 'dienstleistungen'].includes(x.k)));
+  return [el('section', { className: 'gruppe', id: 'rechnung' }, el('h2', {}, 'Rechnung eintragen'),
+    el('p', { className: 'leise' }, 'Rechne Arbeitslohn, Anfahrt und Maschinenkosten zusammen, ohne Material. Was oben in der Summe schon steckt, trägst du hier nicht noch einmal ein.'),
+    feld(w, { k: 'ziel', label: 'Art', typ: 'wahl', optionen: [['fall|0|handwerker', 'Handwerker, Schornsteinfeger'], ['fall|0|dienstleistungen', 'Putzhilfe, Gärtner und Ähnliches']] }),
+    feld(w, { k: 'absender', label: 'Firma', typ: 'text' }), feld(w, { k: 'datum', label: 'Bezahlt am', typ: 'datum' }), arbeitsFelder(w, 'Betrag so, wie er auf der Rechnung steht.'),
+    knopf('Rechnung hinzufügen', () => {
+      const fehler = belegFehler(w, f);
+      if (fehler) { melde('Noch nicht vollständig', fehler); return; }
+      const { ziel, ...rest } = w;
+      bucheBeleg(f, arbeitsBeleg({ ...rest, hash: crypto.randomUUID(), datei: '' }), ziel);
+      rechnung = null; speichere(); zeichne();
+    })),
+  da.length ? el('section', { className: 'gruppe', id: 'rechnungsliste' }, el('h2', {}, `Rechnungen ${f.jahr}`), belegTabelle(f, da), el('p', { className: 'leise' }, 'Entfernen zieht den Betrag oben wieder ab.')) : null];
 }
 
 /** Übersicht: Was ist zusammengekommen und wirkt es überhaupt? */
@@ -302,7 +336,7 @@ async function einlesen(datei, quelle) {
     const ergebnis = liesProtokoll(await liesPdf(datei, (i, n) => status(`Seite ${i} von ${n} gelesen …`)));
     if (!JAHRE.includes(ergebnis.jahr)) throw new Error(ergebnis.jahr ? `Das Steuerjahr ${ergebnis.jahr} kennt dieses Programm nicht.` : 'Das Steuerjahr ließ sich nicht erkennen.');
     einlesung = { ergebnis, aus: new Set(), quelle };
-  } catch (e) { einlesung = null; melde('PDF nicht eingelesen', e.message); }
+  } catch (e) { einlesung = null; melde('PDF nicht eingelesen', klar(e)); }
   if (seite === 'daten') zeichne();
 }
 
@@ -350,7 +384,7 @@ function einleseBereich() {
 }
 
 // ---------- Belege und Arbeitsordner ----------
-const klar = (e) => e.message.replace(/^.*?Error: /, '');
+const klar = (e) => String(e?.message || e || 'Unbekannter Fehler.').replace(/^.*?Error: /, '');
 async function exportiere(tun) {
   try { const ort = await tun(); if (ort) melde('Gespeichert', ort); } catch (e) { melde('Nicht gespeichert', klar(e)); }
 }
@@ -387,7 +421,7 @@ async function pruefeDatei(d) {
     if (ust) { zeigen({ status: '', art: 'ust', ust }); return; }
     const f = fall(), r = liesRechnung(zeilen, String(f.jahr)), z = passendesZiel(f, r.rubrik);
     const nurArbeit = ['handwerker', 'dienstleistungen'].includes(r.rubrik);
-    zeigen({ status: '', art: 'rechnung', arbeit: r.arbeit, w: { hash, datei: d.pfad, absender: r.absender, datum: r.datum, betrag: nurArbeit && r.arbeit ? r.arbeit : r.betrag, ust: r.ust, ziel: z } });
+    zeigen({ status: '', art: 'rechnung', arbeit: r.arbeit, w: { hash, datei: d.pfad, absender: r.absender, datum: r.datum, betrag: nurArbeit && r.arbeit ? r.arbeit : r.betrag, angabe: r.arbeit ? r.angabe : r.ust ? 'brutto' : '', ust: r.ust, ziel: z } });
   } catch (e) { if (beleg === lauf) { beleg = null; if (seite === 'belege') zeichne(); melde('Datei nicht eingelesen', klar(e)); } }
 }
 
@@ -413,18 +447,19 @@ function belegPruefen() {
       el('div', { className: 'reihe' }, knopf('Als abgegeben übernehmen', () => fertig(uebernimmVoranmeldung(von(u.jahr), u), `Voranmeldung ${u.quartal}. Quartal`)), weg));
   }
   const w = b.w, liste = [['', 'Bitte wählen'], ...ziele(f).map((z) => [z.id, z.titel]), ['ablage', 'Nur ablegen, nichts eintragen']];
-  const nurArbeit = /^fall\|0\|(handwerker|dienstleistungen)$/.test(w.ziel), betrieb = w.ziel.startsWith('betrieb') && f.ustStatus === 'regel';
+  const nurArbeit = nurArbeitskosten(w.ziel), betrieb = w.ziel.startsWith('betrieb') && f.ustStatus === 'regel';
   return el('section', { className: 'gruppe', id: 'beleg' }, kopf, el('p', {}, 'Prüfe die erkannten Angaben mit deinem Beleg. Die Erkennung kann danebenliegen.'),
     feld(w, { k: 'ziel', label: 'Eintragen bei', typ: 'wahl', optionen: liste }, zeichne),
     feld(w, { k: 'absender', label: 'Absender', typ: 'text' }, zeichne), feld(w, { k: 'datum', label: 'Bezahlt am', typ: 'datum', hilfe: 'Vorgeschlagen ist das Rechnungsdatum. Entscheidend ist, wann du bezahlt hast.' }, zeichne),
-    feld(w, { k: 'betrag', label: nurArbeit ? 'Arbeits- und Fahrtkosten, brutto' : 'Betrag, brutto', typ: 'euro', hilfe: nurArbeit ? (b.arbeit ? 'Auf der Rechnung ausgewiesener Arbeitsanteil. Material zählt nicht.' : 'Auf der Rechnung war kein Arbeitsanteil erkennbar. Trage ihn ohne Material ein.') : w.ziel.startsWith('person') ? 'Nur der berufliche Anteil. Einzelstücke über 800 € netto werden meist über mehrere Jahre verteilt.' : '' }, zeichne),
+    nurArbeit ? arbeitsFelder(w, b.arbeit ? 'Auf der Rechnung ausgewiesener Arbeitsanteil. Material zählt nicht.' : 'Auf der Rechnung war kein Arbeitsanteil erkennbar. Trage ihn ohne Material ein.')
+      : feld(w, { k: 'betrag', label: 'Betrag, brutto', typ: 'euro', hilfe: w.ziel.startsWith('person') ? 'Nur der berufliche Anteil. Einzelstücke über 800 € netto werden meist über mehrere Jahre verteilt.' : '' }, zeichne),
     betrieb ? feld(w, { k: 'ust', label: 'Darin enthaltene Umsatzsteuer', typ: 'euro', hilfe: 'Wird als Vorsteuer eingetragen, der Rest als Ausgabe. Für die Voranmeldung trägst du sie selbst beim Quartal ein.' }, zeichne) : null,
     el('div', { className: 'reihe' }, knopf(`In ${f.jahr} übernehmen`, () => {
-      const fehler = !w.ziel ? 'Wähle aus, wo der Beleg eingetragen werden soll.' : !w.datum ? 'Trage ein, wann du bezahlt hast.' : !w.datum.startsWith(f.jahr) && w.ziel !== 'ablage' ? `Der Beleg wurde nicht ${f.jahr} bezahlt. Es zählt das Jahr der Zahlung. Wähle oben das passende Steuerjahr oder ändere das Datum.`
-        : w.ziel !== 'ablage' && !(w.betrag > 0) ? 'Trage einen Betrag ein.' : w.ust > w.betrag ? 'Die Umsatzsteuer ist höher als der Betrag.' : '';
+      const fehler = !w.ziel ? 'Wähle aus, wo der Beleg eingetragen werden soll.' : w.ziel === 'ablage' ? (w.datum ? '' : 'Trage ein, wann du bezahlt hast.')
+        : belegFehler(w, f) || (betrieb && w.ust > w.betrag ? 'Die Umsatzsteuer ist höher als der Betrag.' : '');
       if (fehler) { melde('Noch nicht vollständig', fehler); return; }
-      const { ziel, ...rest } = w;
-      try { bucheBeleg(f, { ...rest, kennung: kennung(b.datei) }, ziel); } catch (e) { melde('Nicht übernommen', e.message); return; }
+      const { ziel, angabe, ...rest } = w;
+      try { bucheBeleg(f, { ...(nurArbeit ? arbeitsBeleg({ ...rest, angabe }) : rest), kennung: kennung(b.datei) }, ziel); } catch (e) { melde('Nicht übernommen', e.message); return; }
       fertig(f, f.belege.at(-1).titel);
     }), weg));
 }
@@ -443,9 +478,7 @@ function seiteBelege() {
     ordner.fehler ? el('p', { className: 'hinweis' }, ordner.fehler) : null, ordner.mehr ? el('p', { className: 'hinweis' }, 'Der Ordner enthält sehr viele Dateien. Angezeigt werden die ersten 1.000.') : null,
     ordner.fehler ? null : el('section', { className: 'gruppe', id: 'neu' }, el('h2', {}, `Neue Dateien (${neu.length})`), neu.length ? el('table', {}, el('tbody', {}, neu.map(zeile))) : el('p', { className: 'leise' }, 'Nichts Neues. Unterstützt werden PDF, Excel (Vine-Tabelle), JPG und PNG.')),
     alt.length ? el('details', { className: 'gruppe' }, el('summary', {}, `Schon übernommen (${alt.length})`), el('table', {}, el('tbody', {}, alt.map(zeile)))) : null,
-    f.belege.length ? el('section', { className: 'gruppe', id: 'belegliste' }, el('h2', {}, `Belege ${f.jahr}`), el('table', {}, el('tbody', {}, f.belege.map((x) => el('tr', {},
-      el('th', { scope: 'row' }, x.absender || x.datei, el('small', { className: 'leise' }, ` ${x.datum.split('-').reverse().join('.')} · ${x.titel}`)), el('td', {}, euro(x.betrag, 2)),
-      el('td', {}, knopf('Entfernen', () => { entferneBeleg(f, x.hash); delete f.dateien[x.kennung]; speichere(); zeichne(); }, 'zwei klein')))))),
+    f.belege.length ? el('section', { className: 'gruppe', id: 'belegliste' }, el('h2', {}, `Belege ${f.jahr}`), belegTabelle(f, f.belege),
     el('p', { className: 'leise' }, 'Entfernen zieht den Betrag wieder ab. Die Datei im Ordner bleibt erhalten.'),
     el('div', { className: 'reihe' }, knopf('Belegliste für Excel speichern', () => exportiere(() => window.lotse.belegliste(belegListe(f), f.jahr)), 'zwei'))) : null];
 }

@@ -212,8 +212,8 @@ export const SEITEN = [
     e('kirchgeld', 'Besonderes Kirchgeld für das ganze Jahr', 'Fällt an, wenn nur einer von euch in der Kirche ist. Rechne den Betrag aus deinem letzten Bescheid auf zwölf Monate hoch.', { ...S, wenn: (o) => o.verheiratet && !!o.personen[0].kirche !== !!o.personen[1]?.kirche }),
   ] }] },
   { id: 'haushalt', titel: 'Haushalt', text: 'Es zählen nur Arbeits-, Fahrt- und Maschinenkosten, kein Material. Bezahlt per Überweisung, nicht bar.', gruppen: [{ fuer: 'fall', felder: [
-    e('handwerker', 'Handwerker, Schornsteinfeger, Wartung', 'Einschließlich der Anteile aus der Nebenkostenabrechnung.'),
-    e('dienstleistungen', 'Putzhilfe, Gärtner, Winterdienst, Hausmeister, Umzug privat', 'Einschließlich der Anteile aus der Nebenkostenabrechnung.'),
+    e('handwerker', 'Handwerker, Schornsteinfeger, Wartung', 'Summe brutto. Unten eingetragene Rechnungen kommen automatisch dazu. Auch Anteile aus der Nebenkostenabrechnung zählen.'),
+    e('dienstleistungen', 'Putzhilfe, Gärtner, Winterdienst, Hausmeister, Umzug privat', 'Summe brutto. Unten eingetragene Rechnungen kommen automatisch dazu. Auch Anteile aus der Nebenkostenabrechnung zählen.'),
     e('minijob', 'Minijob im Haushalt', 'Über die Minijob-Zentrale angemeldet.'),
     e('sanierung', 'Energetische Sanierung', 'Gesamtkosten im selbst bewohnten Haus, mindestens 10 Jahre alt.', { wenn: (o) => o.wohnen === 'eigentum' }),
     w('sanierungJahr', 'Jahr der Förderung', [['1', '1. Jahr'], ['2', '2. Jahr'], ['3', '3. Jahr']], '', { wenn: (o) => o.wohnen === 'eigentum' }),

@@ -56,7 +56,7 @@ test('Voranmeldung wird übernommen, unbekannte Angaben fallen auf', () => {
 });
 test('Rechnung: Betrag, Datum, Arbeitskosten und Vorschlag', () => {
   const r = B.liesRechnung(['Schornsteinfeger Muster', 'Kundennummer 12.345', 'Rechnungsdatum: 5.3.2026', 'Leistung vom 01.02.2026', 'Nettobetrag 100,00 €', '19 % MwSt 19,00 €', 'Rechnungsbetrag 119,00 €', 'darin enthaltene Arbeitskosten 95,20 €'], '2026');
-  assert.deepEqual(r, { absender: 'Schornsteinfeger Muster', datum: '2026-03-05', betrag: 119, ust: 19, arbeit: 95.2, rubrik: 'handwerker' });
+  assert.deepEqual(r, { absender: 'Schornsteinfeger Muster', datum: '2026-03-05', betrag: 119, ust: 19, arbeit: 95.2, angabe: '', rubrik: 'handwerker' });
   assert.equal(B.liesRechnung(['Laden', 'Summe EUR 1.234,56', 'Bar 2.000,00'], '2026').betrag, 1234.56);
 });
 const beleg = (o) => ({ hash: 'x', datei: 'a.pdf', datum: '2026-03-05', absender: 'Laden', betrag: 119, ust: 19, ...o });
@@ -94,4 +94,19 @@ test('Arbeitsordner: nur passende Dateien, kein Ausbruch, nie überschreiben', a
     assert.notEqual(eins, zwei); assert.equal(await readFile(eins, 'utf8'), '1');
     await assert.rejects(ablegen(path.join(o, 'weg'), 'x', 'csv', ''));
   } finally { await rm(o, { recursive: true, force: true }); await rm(aussen, { force: true }); }
+});
+
+test('Arbeitskosten: netto bekommt 19 % dazu, brutto bleibt', () => {
+  const f = neuerFall(2026), b = (x) => B.arbeitsBeleg({ hash: x.angabe, datei: '', datum: '2026-05-01', absender: 'Dach', ust: 500, ...x });
+  B.bucheBeleg(f, b({ betrag: 200, angabe: 'netto' }), 'fall|0|handwerker'); assert.equal(f.handwerker, 238);
+  assert.deepEqual([f.belege[0].netto, f.belege[0].ust, 'angabe' in f.belege[0]], [200, 38, false]);
+  B.bucheBeleg(f, b({ betrag: 100, angabe: 'brutto' }), 'fall|0|handwerker'); assert.equal(f.handwerker, 338); assert.equal(f.belege[1].ust, 0);
+  B.entferneBeleg(f, 'netto'); assert.equal(f.handwerker, 100);
+  const a = (z) => B.liesRechnung(['Dach GmbH', z, 'Rechnungsbetrag 500,00 €'], '2026').angabe;
+  assert.deepEqual([a('Arbeitskosten netto 200,00 €'), a('Arbeitskosten inkl. MwSt 238,00 €'), a('Arbeitskosten 200,00 €'), a('Dachrinne 90,00 €')], ['netto', 'brutto', '', '']);
+});
+test('Rechnung mit Werbespruch, Absenderzeile und Steuer neben dem Nettobetrag', () => {
+  const r = B.liesRechnung(['BLITZBLANK Rechnung', 'Glasreinigung, Max Muster, Musterweg 45, 12345 Musterdorf', 'Musterdorf, 08.09.2026', '1 1,00 Reinigung 180,00 180,00', 'zzgl. 19% USt. auf Gesamt Netto: 180,00 34,20', 'Gesamtbetrag 214,20 €', 'Bitte bis zum 22.09.2026'], '2026');
+  assert.deepEqual([r.absender, r.datum, r.betrag, r.ust], ['Glasreinigung, Max Muster', '2026-09-08', 214.2, 34.2]);
+  assert.equal(B.liesRechnung(['Laden', 'Netto zzgl. MwSt 100,00', 'Gesamtbetrag 119,00 €'], '2026').ust, 0);
 });

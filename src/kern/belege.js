@@ -90,12 +90,20 @@ export function liesRechnung(zeilen, jahr) {
   const steuerwort = /mwst|m\.w\.st|ust|umsatzsteuer|mehrwertsteuer|netto|zwischensumme|inkl|enthalten/i;
   let betrag = suche([/zu zahlen|zahlbetrag|rechnungsbetrag|gesamtbetrag|endbetrag|bruttobetrag/i, /netto|zwischensumme/i], [/gesamtsumme|gesamtpreis|\bgesamt\b|summe|total|brutto/i, steuerwort], [/\bbetrag\b|€|eur/i, steuerwort]);
   if (!betrag) betrag = Math.max(0, ...(t.match(GELD) || []).map(betragDe));
-  const ust = suche([/mwst|m\.w\.st|\bust\b|umsatzsteuer|mehrwertsteuer/i, /ust-?id|netto|brutto|gesamt|zahl|steuernummer/i]);
-  const arbeit = suche([/arbeitskosten|lohnkosten|lohnanteil|arbeitslohn|35 ?a|handwerkerleistung|haushaltsnah/i, /material/i]);
+  let ust = suche([/mwst|m\.w\.st|\bust\b|umsatzsteuer|mehrwertsteuer/i, /ust-?id|netto|brutto|gesamt|zahl|steuernummer/i]);
+  // „zzgl. 19 % USt auf 180,00   34,20“: nur glauben, wenn der Betrag rechnerisch passt.
+  if (!ust) ust = zeilen.filter((z) => /mwst|m\.w\.st|\bust\b|umsatzsteuer|mehrwertsteuer/i.test(z)).map(letzter).find((u) => u && [0.19, 0.07].some((s) => Math.abs((betrag - u) * s - u) < 0.03)) || 0;
+  // Absenderzeile über der Anschrift: „Firma, Straße 1, 12345 Ort“
+  const kopf = zeilen.slice(0, 15).map((z) => /^(.{3,60}?)\s*[,·•|]\s*[^,·•|]*\d+\s?[a-z]?\s*[,·•|]\s*\d{5}\s/i.exec(z)?.[1]).find(Boolean);
+  const lohnwort = /arbeitskosten|lohnkosten|lohnanteil|arbeitslohn|35 ?a|handwerkerleistung|haushaltsnah/i;
+  const arbeit = suche([lohnwort, /material/i]);
+  const lohnzeile = zeilen.find((z) => lohnwort.test(z) && !/material/i.test(z) && letzter(z) === arbeit) || '';
+  // Nur wenn es auf der Rechnung steht. Sonst entscheidet die Person.
+  const angabe = !arbeit ? '' : /netto|zzgl|ohne (mwst|ust|mehrwert|umsatz)/i.test(lohnzeile) ? 'netto' : /brutto|inkl|einschl/i.test(lohnzeile) ? 'brutto' : '';
   const alle = [...t.matchAll(/\b(\d{1,2})\.(\d{1,2})\.(20\d\d)\b/g)].filter((m) => +m[2] <= 12 && +m[1] <= 31).map((m) => `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`);
   const zeile = zeilen.find((z) => /rechnungsdatum|belegdatum|^datum|\bdatum:/i.test(z) && /\d\.\d{1,2}\.20\d\d/.test(z)), m = zeile && /(\d{1,2})\.(\d{1,2})\.(20\d\d)/.exec(zeile);
   const tag = m ? `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}` : alle.find((d) => d.startsWith(jahr)) || alle[0] || '';
-  return { absender: (zeilen.find((z) => /[a-zäöü]{3}/i.test(z)) || '').slice(0, 60), datum: tag, betrag: rund(betrag), ust: ust < betrag ? rund(ust) : 0, arbeit: arbeit <= betrag ? rund(arbeit) : 0, rubrik: RUBRIK.find(([r]) => r.test(t))?.[1] || '' };
+  return { absender: (kopf || zeilen.find((z) => /[a-zäöü]{3}/i.test(z)) || '').slice(0, 60), datum: tag, betrag: rund(betrag), ust: ust < betrag ? rund(ust) : 0, arbeit: arbeit <= betrag ? rund(arbeit) : 0, angabe, rubrik: RUBRIK.find(([r]) => r.test(t))?.[1] || '' };
 }
 
 const ART = { handwerker: 'fall', dienstleistungen: 'fall', spenden: 'fall', krankheit: 'fall' };
@@ -113,6 +121,14 @@ export function ziele(fall) {
 }
 export const passendesZiel = (fall, rubrik) => (rubrik ? ziele(fall).find((z) => z.k === rubrik && z.fuer === (ART[rubrik] || (rubrik === 'betreuung' ? 'kind' : 'person')))?.id || '' : '');
 const objekt = (fall, b) => ({ fall, person: fall.personen[b.nr], kind: fall.kinder[b.nr], betrieb: fall.betriebe[b.nr] })[b.fuer];
+
+/** Nur Arbeitskosten zählen, und zwar brutto (§ 35a EStG). Nettobeträge bekommen 19 % dazu. */
+export const nurArbeitskosten = (ziel) => /^fall\|0\|(handwerker|dienstleistungen)$/.test(ziel);
+export const arbeitBrutto = (betrag, angabe) => rund(n(betrag) * (angabe === 'netto' ? 1.19 : 1));
+export function arbeitsBeleg({ angabe, ...beleg }) {
+  const betrag = arbeitBrutto(beleg.betrag, angabe);
+  return { ...beleg, betrag, ust: angabe === 'netto' ? rund(betrag - n(beleg.betrag)) : 0, ...(angabe === 'netto' ? { netto: rund(n(beleg.betrag)) } : {}) };
+}
 
 /** Bucht einen Beleg. ziel leer = nur ablegen. beleg: { hash, datei, datum, absender, betrag, ust } */
 export function bucheBeleg(fall, beleg, zielId) {

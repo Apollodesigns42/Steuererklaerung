@@ -63,7 +63,8 @@ async function starteOcr(allgemein) {
 }
 
 async function liesBild(ocr, seite, allgemein) {
-  const v = seite.getViewport({ scale: 300 / 72 }), ab = allgemein ? 0 : Math.round(v.width * RAND);
+  // 300 dpi bei A4. Manche Scan-Programme legen riesige Seiten an, dann wird entsprechend weniger vergrößert.
+  const roh = seite.getViewport({ scale: 1 }), v = seite.getViewport({ scale: Math.min(300 / 72, 3508 / Math.max(roh.width, roh.height)) }), ab = allgemein ? 0 : Math.round(v.width * RAND);
   const c = document.createElement('canvas'); c.width = Math.round(v.width); c.height = Math.round(v.height);
   const g = c.getContext('2d', { willReadFrequently: true });
   await seite.render({ canvasContext: g, canvas: c, viewport: v }).promise;
@@ -85,7 +86,10 @@ export async function liesFoto(datei) {
 }
 
 async function erkenne(ocr, c) {
-  const breite = c.width, { data } = await ocr.recognize(c, {}, { blocks: true });
+  const breite = c.width;
+  let data;
+  try { ({ data } = await ocr.recognize(c, {}, { blocks: true })); }
+  catch (e) { console.error(e); throw new Error('Der Text im Bild war nicht lesbar. Scanne die Rechnung noch einmal oder trage sie von Hand ein.'); }
   c.width = 0;
   const woerter = (data.blocks || []).flatMap((b) => b.paragraphs).flatMap((a) => a.lines).flatMap((l) => l.words.map((w) => ({
     t: w.text, x: w.bbox.x0 / breite, x2: w.bbox.x1 / breite, y: (l.bbox.y0 + l.bbox.y1) / 2 / breite, h: (l.bbox.y1 - l.bbox.y0) / breite })));
