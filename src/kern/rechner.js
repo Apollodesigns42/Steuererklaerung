@@ -121,7 +121,7 @@ function bescheid(fall, opt) {
   // Einkünfte
   const betriebe = P.map((x) => {
     let hoFrei = p.homeofficeMax; // eine Pauschale je Person, egal für wie viele Tätigkeiten
-    return (x.betriebe || []).map((b) => { const g = gewinn(b, p.jahr, hoFrei); hoFrei -= g.homeoffice; return g; });
+    return (x.betriebe || []).map((b) => { const g = gewinn(b, p.jahr, hoFrei, fall.ustStatus === 'regel'); hoFrei -= g.homeoffice; return g; });
   });
   const gewinne = betriebe.map((l) => summe(l, (b) => b.gewinn));
   const wk = P.map((x, i) => werbungskosten({ ...x, homeofficeBetrieb: summe(betriebe[i], (b) => b.homeoffice) }, p, 1 + (split || teil < 1 ? 1 : 0) + zaehlkinder.length));

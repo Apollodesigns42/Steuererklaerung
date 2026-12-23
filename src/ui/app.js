@@ -119,9 +119,9 @@ function formular(s) {
     else if (g.fuer === 'betrieb') {
       f.betriebe.forEach((x, i) => {
         const anlagen = el('div', {}, el('h3', {}, 'Anschaffungen'), el('p', { className: 'leise' }, 'Geräte, Möbel und Computer, auch aus Vorjahren. Bis 800 € netto zählen sie sofort voll.'),
-          x.anlagen.map((a, j) => el('fieldset', {}, el('legend', {}, a.name || `Anschaffung ${j + 1}`), ANLAGE.map((d) => feld(a, d, zeichne)),
+          x.anlagen.map((a, j) => el('fieldset', {}, el('legend', {}, a.name || `Anschaffung ${j + 1}`), ANLAGE.filter((d) => !d.wenn || d.wenn(a, f)).map((d) => feld(a, d, zeichne)),
             knopf('Anschaffung entfernen', () => { x.anlagen.splice(j, 1); speichere(); zeichne(); }, 'zwei klein'))),
-          el('div', { className: 'reihe' }, knopf('Anschaffung hinzufügen', () => { x.anlagen.push(neueAnlage()); speichere(); zeichne(); }, 'zwei'),
+          el('div', { className: 'reihe' }, knopf('Anschaffung hinzufügen', () => { x.anlagen.push({ ...neueAnlage(), vorsteuer: f.ustStatus === 'regel' }); speichere(); zeichne(); }, 'zwei'),
             knopf('Tätigkeit entfernen', () => { f.betriebe.splice(i, 1); f.ausgeblendet = {}; speichere(); zeichne(); }, 'zwei')));
         teile.push(block(x.name || `Tätigkeit ${i + 1}`, false, x, g.felder, anlagen));
       });
@@ -134,7 +134,7 @@ function formular(s) {
       teile.push(knopf('Kind hinzufügen', () => { f.kinder.push(neuesKind()); speichere(); zeichne(); }));
     }
   }
-  if (s.id === 'wechsel' && f.wPlan) teile.push(wechselTabelle());
+  if (s.id === 'wechsel' && f.wPlan && f.ustStatus !== 'offen') teile.push(wechselTabelle());
   const i = SEITEN.indexOf(s);
   const weiter = SEITEN[i + 1] || ENDE[0];
   teile.push(el('div', { className: 'reihe' }, i ? knopf('Zurück', () => gehe(SEITEN[i - 1].id), 'zwei') : null, knopf(`Weiter: ${weiter.titel}`, () => gehe(weiter.id))));
@@ -144,11 +144,13 @@ function formular(s) {
 function wechselTabelle() {
   const f = fall(), w = wechsel(f, f.betriebe, 0);
   const z = (a, b, s) => el('tr', { className: s ? 'summe' : '' }, el('th', { scope: 'row' }, a), el('td', {}, euro(b)));
-  return el('section', { className: 'gruppe', id: 'wtab' }, el('h2', {}, `Dein Wechsel zum 1.1.${w.start}`), el('table', {}, el('tbody', {},
+  return el('section', { className: 'gruppe', id: 'wtab' }, el('h2', {}, `${w.zuKlein ? 'Regelbesteuerung → Kleinunternehmer' : 'Kleinunternehmer → Regelbesteuerung'} zum 1.1.${w.start}`), el('table', {}, el('tbody', {},
     z(`Umsatz ${f.jahr} ohne Vine-Produkte (Grenze 25.000 €)`, w.umsatz), w.vine ? z('Umsatz mit Vine-Produkten', w.umsatzMitVine) : null,
-    z('Einmalig: Vorsteuer aus deinen geplanten Käufen', w.kaufVorsteuer), z('Einmalig: Vorsteuer aus früheren Käufen, bis zu', w.berichtigungSumme),
-    z('Pro Jahr: Vorsteuer aus laufenden Kosten', w.vorsteuerLaufend), z('Pro Jahr: Umsatzsteuer, die du bei gleichen Preisen selbst trägst', -w.ustPrivat),
-    z('Pro Jahr unterm Strich, ohne Vine', w.saldo, true), w.vine ? z('Pro Jahr: mögliches Risiko durch Vine', -w.vineRisiko) : null)),
+    z(`Einmalig: Vorsteuer aus geplanten Käufen, nur bei Lieferung ${w.zuKlein ? f.jahr : `ab ${w.start}`}`, w.kaufVorsteuer),
+    w.zuKlein ? z('Über die Restjahre: Rückzahlung von Vorsteuer, bis zu', -w.berichtigungSumme) : z('Über die Restjahre: Vorsteuer aus früheren Käufen, bis zu', w.berichtigungSumme),
+    w.zuKlein ? z('Pro Jahr: entfallende Vorsteuer aus laufenden Kosten', -w.vorsteuerLaufend) : z('Pro Jahr: Vorsteuer aus laufenden Kosten', w.vorsteuerLaufend),
+    w.zuKlein ? z('Pro Jahr: gesparte Umsatzsteuer bei gleichen Preisen', w.ustPrivat) : z('Pro Jahr: Umsatzsteuer, die du bei gleichen Preisen selbst trägst', -w.ustPrivat),
+    z('Pro Jahr unterm Strich, ohne Vine', w.saldo, true), w.vine ? z(w.zuKlein ? `Nur noch ${f.jahr}: mögliches Risiko durch Vine` : 'Pro Jahr: mögliches Risiko durch Vine', -w.vineRisiko) : null)),
   el('p', { className: 'leise' }, 'Bei Geschäftskunden, die selbst Vorsteuer abziehen, kommt die Umsatzsteuer auf deinen Preis obendrauf und kostet dich nichts.'));
 }
 

@@ -76,7 +76,7 @@ test('Wechsel: späterer Kauf bringt Vorsteuer abzüglich Steuerwirkung', () => 
   assert.equal(w.kaufVorsteuer, 190); assert.equal(w.kaufVorteil, 114);
 });
 test('Silvester-Tipps gibt es nur bis zum Jahresende', () => {
-  const f = fall([betrieb({ einnahmen: 20000 })], {}, { wPlan: true, wKaeufe: 2380 });
+  const f = fall([betrieb({ einnahmen: 20000 })], {}, { ustStatus: 'ku', wPlan: true, wKaeufe: 2380 });
   const arten = (d) => tipps(f, d).filter((t) => t.art === 'frist').map((t) => t.id);
   assert.deepEqual(arten(heute).sort(), ['w-auftraege', 'w-kauf']);
   assert.deepEqual(arten(new Date(2027, 0, 1)), []);
@@ -119,4 +119,32 @@ test('Arbeitsweg-Tipp nennt die richtige Schwelle', () => {
   // 222 Tage × 0,38 € × 15 km = 1.265,40 € > 1.230 €; 14 km reichen nicht
   const t = tipps(fall([]), heute).find((x) => x.id === 'weg-0');
   assert.match(t.titel, /ab 15 km/);
+});
+
+test('Regelbesteuerung: Umsatzsteuer ist durchlaufend, Abschreibung vom Nettopreis', () => {
+  // 10.000 netto + 1.900 USt − 1.190 brutto Technik (1.000 netto, 190 VSt) − 1.710 Zahlung = 9.000
+  const b = betrieb({ einnahmen: 10000, ustEin: 1900, vorsteuer: 190, ustGezahlt: 1710, anlagen: [anlage({ datum: '2026-05-01', preis: 1190, vorsteuer: true })] });
+  assert.equal(rechne(fall([b], {}, { ustStatus: 'regel' })).haupt.gewinne[0], 9000);
+});
+test('Wechsel zum Kleinunternehmer: erstattete Vorsteuer anteilig zurück', () => {
+  const basis = { ustStatus: 'regel', wPlan: true, pvKwp: 9, pvPreis: 17850, pvUst: '19', pvVorsteuer: true, pvEinspeisung: 700 };
+  const w = (x) => { const f = fall([], {}, { ...basis, ...x }); return wechsel(f, [], 0.4); };
+  // 2.850 € Vorsteuer, Inbetriebnahme Juli 2022: noch 6 von 60 Monaten
+  assert.equal(w({ pvDatum: '2022-07-01' }).berichtigungSumme, 285);
+  assert.equal(w({ pvDatum: '2021-12-01' }).berichtigungSumme, 0);
+  assert.equal(w({ pvDatum: '2022-07-01', pvVorsteuer: false }).berichtigungSumme, 0);
+  assert.equal(w({ pvDatum: '2024-01-01' }).berichtigungJahr, 570);
+});
+test('Beide Richtungen geben gegensätzliche Silvester-Tipps', () => {
+  const t = (s) => Object.fromEntries(tipps(fall([betrieb({ einnahmen: 9000 })], {}, { ustStatus: s, wPlan: true, wKaeufe: 1190, wOffen: 500 }), heute).map((x) => [x.id, x]));
+  assert.match(t('ku')['w-kauf'].titel, /erst ab 1\.1\.2027/); assert.match(t('regel')['w-kauf'].titel, /jetzt kaufen/);
+  assert.match(t('ku')['w-auftraege'].titel, /bis Silvester/); assert.match(t('regel')['w-auftraege'].titel, /erst ab 1\.1\.2027/);
+});
+test('Ohne Umsatzsteuer-Status keine Wechsel-Tipps, sondern Rückfrage', () => {
+  const ids = tipps(fall([betrieb({ einnahmen: 9000 })], {}, { wPlan: true }), heute).map((x) => x.id);
+  assert.ok(ids.includes('ust-status')); assert.ok(!ids.some((i) => i.startsWith('w-')));
+});
+test('ELSTER-Liste erinnert an die Umsatzsteuererklärung', () => {
+  const f = fall([betrieb({ einnahmen: 9000 })], {}, { ustStatus: 'regel' });
+  assert.ok(elsterListe(f, rechne(f)).some((b) => b.id === 'ust'));
 });

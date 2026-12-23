@@ -17,11 +17,16 @@ app.commandLine.appendSwitch('lang', 'de');
 // Chromium soll im Hintergrund nichts nachladen.
 for (const s of ['disable-component-update', 'disable-background-networking', 'disable-domain-reliability']) app.commandLine.appendSwitch(s);
 
+// Zusätzlich jede Namensauflösung sperren. Das Programm lädt nur eigene Dateien über app://.
+app.commandLine.appendSwitch('host-resolver-rules', 'MAP * ~NOTFOUND');
+app.commandLine.appendSwitch('no-proxy-server');
+
 protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: true, secure: true } }]);
 
 app.whenReady().then(() => {
   // Nur beim Entwickeln unter Linux ohne Schlüsselbund. Das fertige Windows-Programm nutzt immer DPAPI.
   if (!app.isPackaged && process.platform === 'linux') safeStorage.setUsePlainTextEncryption(true);
+  session.defaultSession.setSpellCheckerEnabled(false);
   // Das Programm braucht kein Internet: alles außer den eigenen Dateien blockieren.
   session.defaultSession.webRequest.onBeforeRequest((d, weiter) => weiter({ cancel: !/^(app|file|devtools|blob|data):/.test(d.url) }));
   protocol.handle('app', (anfrage) => {

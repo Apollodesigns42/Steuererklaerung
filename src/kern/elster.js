@@ -61,11 +61,12 @@ export function elsterListe(fall, ergebnis) {
     const id = `eur${i}-${j}`;
     blatt(id, `Anlage EÜR: ${b.name}${wer(i)}`, [
       ...b.ein.map((x) => [x.name, x.betrag]), ...b.aus.map((x) => [x.name, x.betrag]), ['Gewinn oder Verlust', b.gewinn],
-    ], `Als Kleinunternehmer trägst du Einnahmen bei „Betriebseinnahmen als umsatzsteuerlicher Kleinunternehmer“ ein, Ausgaben brutto.${fall.betriebe.length ? ' Anschaffungen über 800 € netto gehören zusätzlich in die Anlage AVEÜR.' : ''}`);
+    ], `${fall.ustStatus === 'regel' ? 'Trage Einnahmen und Ausgaben netto ein, die Umsatzsteuer in die eigenen Zeilen.' : 'Als Kleinunternehmer trägst du Einnahmen bei „Betriebseinnahmen als umsatzsteuerlicher Kleinunternehmer“ ein, Ausgaben brutto.'}${fall.betriebe.length ? ' Anschaffungen über 800 € netto gehören zusätzlich in die Anlage AVEÜR.' : ''}`);
     blatt(`gs${i}-${j}`, `${b.gewerblich ? 'Anlage G' : 'Anlage S'}: ${b.name}${wer(i)}`, [
       ['Gewinn oder Verlust', b.gewinn], ['Gewerbesteuer-Messbetrag', b.messbetrag], ['Tatsächlich zu zahlende Gewerbesteuer', b.gewerbesteuer],
     ], b.messbetrag ? 'Du musst zusätzlich eine Gewerbesteuererklärung abgeben.' : '');
   }));
+  if (fall.ustStatus === 'regel' && (fall.betriebe.length || n(fall.pvKwp))) blaetter.push({ id: 'ust', titel: `Umsatzsteuererklärung ${fall.jahr}`, zeilen: [], hinweis: 'Zusätzlich nötig, weil du in diesem Jahr in der Regelbesteuerung warst. Du gibst sie in Mein ELSTER als eigenes Formular ab, einschließlich Photovoltaik. Steuerlotse berechnet sie nicht.' });
   if (pvFrei(fall)?.frei) blaetter.push({ id: 'pv', titel: 'Photovoltaik', zeilen: [], hinweis: 'Deine Anlage ist einkommensteuerfrei. Sie gehört weder in die Anlage G noch in eine Anlage EÜR.' });
 
   fall.kinder.forEach((k, i) => {

@@ -81,11 +81,23 @@ export const SEITEN = [
       e('umzugKosten', 'Umzugskosten', 'Spedition, doppelte Miete, Makler für die Mietwohnung'),
     ] },
   ] },
-  { id: 'betrieb', titel: 'Selbstständigkeit', text: 'Lege jede Tätigkeit einzeln an, zum Beispiel deinen Hauptauftritt und Amazon Vine. Als Kleinunternehmer trägst du alle Beträge brutto ein, so wie sie auf dem Konto standen.', gruppen: [{ fuer: 'betrieb', felder: [
+  { id: 'wechsel', titel: 'Umsatzsteuer', text: 'Dein Status gilt für alle Tätigkeiten zusammen, auch für die Photovoltaik. Er steht in den Schreiben des Finanzamts.', gruppen: [{ fuer: 'fall', felder: [
+    w('ustStatus', 'Status im gewählten Steuerjahr', [['offen', 'bitte wählen'], ['ku', 'Kleinunternehmer (ohne Umsatzsteuer)'], ['regel', 'Regelbesteuerung (mit Umsatzsteuer)']]),
+    b('wPlan', 'Ich wechsle zum 1. Januar des Folgejahres in den anderen Status', '', { wenn: (o) => o.ustStatus !== 'offen' }),
+    e('wKaeufe', 'Geplante betriebliche Käufe rund um den Jahreswechsel, brutto', 'Mit 19 % Umsatzsteuer', { wenn: (o) => o.wPlan }),
+    e('wOffen', 'Aufträge für Privatkunden rund um den Jahreswechsel, brutto', 'Nur solche, bei denen du den Leistungstermin noch steuern kannst.', { wenn: (o) => o.wPlan }),
+    e('wPrivatkunden', 'Jahresumsatz mit Privatkunden und Kleinunternehmern nach dem Wechsel', 'Sie können deine Umsatzsteuer nicht abziehen.', { wenn: (o) => o.wPlan }),
+    e('wKosten', 'Laufende Kosten mit 19 % Umsatzsteuer nach dem Wechsel, brutto im Jahr', '', { wenn: (o) => o.wPlan }),
+  ] }] },
+  { id: 'betrieb', titel: 'Selbstständigkeit', text: 'Lege jede Tätigkeit einzeln an, zum Beispiel deinen Hauptauftritt und Amazon Vine. Als Kleinunternehmer trägst du alle Beträge brutto ein. In der Regelbesteuerung trägst du sie netto ein und die Umsatzsteuer in den eigenen Feldern.', gruppen: [{ fuer: 'betrieb', felder: [
     { k: 'name', label: 'Bezeichnung', typ: 'text', ...S },
     w('art', 'Art der Tätigkeit', [['frei', 'Freiberuflich (Anlage S)'], ['gewerbe', 'Gewerbe (Anlage G)'], ['vine', 'Amazon Vine (Anlage G)']], 'Bleib bei der Einordnung, die du in den letzten Jahren erklärt hast.', S),
     w('person', 'Gehört zu', [['0', 'Person 1'], ['1', 'Person 2']], '', { ...S, wenn: (o, f) => f.verheiratet }),
     e('einnahmen', 'Einnahmen', 'Zahlungseingänge im Steuerjahr. Ohne Photovoltaik und ohne Vine-Produkte.'),
+    e('ustEin', 'Vereinnahmte Umsatzsteuer', 'Von Kunden erhalten. Ohne Photovoltaik.', { wenn: (o, f) => f.ustStatus === 'regel' }),
+    e('ustErstattet', 'Umsatzsteuer vom Finanzamt erstattet', 'Im Steuerjahr eingegangen. Ohne den Anteil der Photovoltaik.', { wenn: (o, f) => f.ustStatus === 'regel' }),
+    e('vorsteuer', 'Gezahlte Vorsteuer', 'Umsatzsteuer aus allen bezahlten Rechnungen, auch für Anschaffungen. Ohne Photovoltaik.', { wenn: (o, f) => f.ustStatus === 'regel' }),
+    e('ustGezahlt', 'Umsatzsteuer an das Finanzamt gezahlt', 'Im Steuerjahr abgeflossen. Ohne den Anteil der Photovoltaik.', { wenn: (o, f) => f.ustStatus === 'regel' }),
     e('vineWert', 'Wert aller erhaltenen Vine-Produkte', 'Jahressumme laut Amazon-Steuerübersicht im Vine-Konto.', { wenn: (o) => o.art === 'vine' }),
     e('vineBetrieblich', 'Davon betrieblich genutzt', 'Zum Beispiel ein Mikrofon oder Licht für deine Arbeit. Wert laut Amazon.', { wenn: (o) => o.art === 'vine' }),
     e('vineVerkauft', 'Davon verkauft', 'Wert laut Amazon', { wenn: (o) => o.art === 'vine' }),
@@ -109,13 +121,7 @@ export const SEITEN = [
     e('pvEinspeisung', 'Einspeisevergütung im Jahr', 'Laut Abrechnung des Netzbetreibers'),
     e('pvPreis', 'Kaufpreis brutto', 'Wichtig für den Wechsel zur Regelbesteuerung.', S),
     w('pvUst', 'Umsatzsteuer auf der Kaufrechnung', [['0', '0 % (üblich seit 2023)'], ['19', '19 %'], ['16', '16 %']], '', S),
-  ] }] },
-  { id: 'wechsel', titel: 'Wechsel zur Regelbesteuerung', text: 'Schätze die Werte rund um den Jahreswechsel. Sie beeinflussen deine Einkommensteuer nicht, nur die Berechnung auf dieser Seite.', gruppen: [{ fuer: 'fall', felder: [
-    b('wPlan', 'Ich wechsle zum 1. Januar des Folgejahres'),
-    e('wKaeufe', 'Geplante betriebliche Käufe rund um den Jahreswechsel, brutto', 'Mit 19 % Umsatzsteuer', { wenn: (o) => o.wPlan }),
-    e('wOffen', 'Aufträge für Privatkunden, die du noch vor Silvester abschließen kannst', '', { wenn: (o) => o.wPlan }),
-    e('wPrivatkunden', 'Jahresumsatz mit Privatkunden und Kleinunternehmern nach dem Wechsel', 'Sie können deine Umsatzsteuer nicht abziehen.', { wenn: (o) => o.wPlan }),
-    e('wKosten', 'Laufende Kosten mit 19 % Umsatzsteuer nach dem Wechsel, brutto im Jahr', '', { wenn: (o) => o.wPlan }),
+    b('pvVorsteuer', 'Das Finanzamt hat mir diese Umsatzsteuer erstattet', '', { ...S, wenn: (o) => o.pvUst !== '0' }),
   ] }] },
   { id: 'kinder', titel: 'Kinder', gruppen: [{ fuer: 'kind', felder: [
     { k: 'name', label: 'Vorname', typ: 'text', ...S },
@@ -168,11 +174,12 @@ export const SEITEN = [
 export const ANLAGE = [
   { k: 'name', label: 'Gegenstand', typ: 'text' }, { k: 'datum', label: 'Gekauft am', typ: 'datum' },
   e('preis', 'Kaufpreis brutto'), w('ust', 'Umsatzsteuer auf der Rechnung', [['19', '19 %'], ['7', '7 %'], ['0', 'keine']]),
+  b('vorsteuer', 'Das Finanzamt hat mir diese Umsatzsteuer erstattet', 'Oder du machst sie noch als Vorsteuer geltend.', { wenn: (o) => o.ust !== '0' }),
   z('anteil', 'Betrieblicher Anteil in %'),
   z('nutzungsdauer', 'Nutzungsdauer in Jahren', 'Computer und Software 1, Kamera 7, Büromöbel 13'),
   w('methode', 'Abschreibung', [['linear', 'gleichmäßig'], ['degressiv', 'degressiv (am Anfang mehr)']], 'Degressiv geht für bewegliche Gegenstände, gekauft von Juli 2025 bis Dezember 2027.'),
 ];
-export const neueAnlage = () => ({ name: '', datum: '', preis: 0, ust: '19', anteil: 100, nutzungsdauer: 1, methode: 'linear' });
+export const neueAnlage = () => ({ name: '', datum: '', preis: 0, ust: '19', vorsteuer: false, anteil: 100, nutzungsdauer: 1, methode: 'linear' });
 
 const leer = (fuer) => {
   const o = {};

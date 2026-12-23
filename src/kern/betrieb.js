@@ -4,10 +4,10 @@ const rund = (x) => Math.round((x + Number.EPSILON) * 100) / 100;
 export const HOMEOFFICE = { tag: 6, max: 1260 };
 export const ustAnteil = (brutto, satz = 19) => (n(brutto) * n(satz)) / (100 + n(satz));
 
-/** Abschreibung einer Anschaffung im Jahr. Kleinunternehmer schreiben den Bruttopreis ab. */
+/** Abschreibung einer Anschaffung im Jahr: brutto, außer die Vorsteuer wurde erstattet. */
 export function afa(a, jahr) {
   const [kj, km] = String(a.datum || '').split('-').map(Number);
-  const preis = n(a.preis) * (n(a.anteil) / 100), nd = Math.max(1, n(a.nutzungsdauer));
+  const preis = (n(a.preis) - (a.vorsteuer ? ustAnteil(a.preis, a.ust) : 0)) * (n(a.anteil) / 100), nd = Math.max(1, n(a.nutzungsdauer));
   if (!kj || kj > jahr || !preis) return 0;
   // Die 800-€-Grenze gilt immer netto, auch für Kleinunternehmer.
   const sofort = n(a.preis) - ustAnteil(a.preis, a.ust) <= 800 || nd === 1;
@@ -26,7 +26,7 @@ export function afa(a, jahr) {
 }
 
 /** Überschussrechnung eines Betriebs. hoFrei = noch nicht verbrauchte Homeoffice-Pauschale der Person. */
-export function gewinn(b, jahr, hoFrei = HOMEOFFICE.max) {
+export function gewinn(b, jahr, hoFrei = HOMEOFFICE.max, regel = false) {
   const ein = [], aus = [];
   const add = (l, name, betrag) => { if (betrag) l.push({ name, betrag: rund(betrag) }); };
   add(ein, 'Einnahmen', n(b.einnahmen));
@@ -40,6 +40,13 @@ export function gewinn(b, jahr, hoFrei = HOMEOFFICE.max) {
     add(ein, 'Erlöse aus dem Verkauf von Vine-Produkten', n(b.vineErloes));
     add(ein, 'Entnahme privat behaltener Produkte', entnahme);
     add(aus, 'Wareneinsatz Vine-Produkte', wert);
+  }
+  if (regel) {
+    // Umsatzsteuer ist in der Überschussrechnung Einnahme bzw. Ausgabe, sobald sie fließt.
+    add(ein, 'Vereinnahmte Umsatzsteuer', n(b.ustEin));
+    add(ein, 'Vom Finanzamt erstattete Umsatzsteuer', n(b.ustErstattet));
+    add(aus, 'Gezahlte Vorsteuer', n(b.vorsteuer));
+    add(aus, 'An das Finanzamt gezahlte Umsatzsteuer', n(b.ustGezahlt));
   }
   const homeoffice = Math.min(n(b.homeofficeTage) * HOMEOFFICE.tag, hoFrei);
   add(aus, 'Waren und Fremdleistungen', n(b.waren));
@@ -72,31 +79,36 @@ export function pvFrei(f) {
 }
 
 /**
- * Wechsel von der Kleinunternehmer- zur Regelbesteuerung zum 1.1. nach dem Steuerjahr.
+ * Wechsel zwischen Kleinunternehmer- und Regelbesteuerung zum 1.1. nach dem Steuerjahr.
+ * Die Richtung ergibt sich aus dem Status im Steuerjahr: f.ustStatus 'ku' oder 'regel'.
  * grenzsteuer = Steuersatz auf den nächsten Euro Gewinn.
  */
 export function wechsel(f, betriebe, grenzsteuer) {
-  const start = f.jahr + 1;
+  const start = f.jahr + 1, zuKlein = f.ustStatus === 'regel';
   const umsatz = betriebe.reduce((s, b) => s + n(b.einnahmen) + n(b.vineErloes), 0) + n(f.pvEinspeisung);
   const vine = betriebe.reduce((s, b) => s + (b.art === 'vine' ? n(b.vineWert) : 0), 0);
   // § 15a UStG: nur Gegenstände mit mehr als 1.000 € Vorsteuer (§ 44 UStDV), fünf Jahre ab Nutzung
   const gueter = betriebe.flatMap((b) => (b.anlagen || []).map((a) => ({ ...a, name: a.name || 'Anschaffung' })));
-  if (n(f.pvPreis) && f.pvDatum) gueter.push({ name: 'Photovoltaikanlage', preis: f.pvPreis, ust: f.pvUst, datum: f.pvDatum, nutzungsdauer: 20, anteil: 100 });
-  const berichtigung = gueter.map((a) => {
+  if (n(f.pvPreis) && f.pvDatum) gueter.push({ name: 'Photovoltaikanlage', preis: f.pvPreis, ust: f.pvUst, datum: f.pvDatum, nutzungsdauer: 20, anteil: 100, vorsteuer: f.pvVorsteuer });
+  // Zu Kleinunternehmer: erstattete Vorsteuer anteilig zurück. Zu Regelbesteuerung: nicht erstattete anteilig holen.
+  const berichtigung = gueter.filter((a) => !!a.vorsteuer === zuKlein).map((a) => {
     const vorsteuer = ustAnteil(a.preis, a.ust) * (n(a.anteil) / 100);
     const [j, m] = String(a.datum || '').split('-').map(Number);
     const zeitraum = Math.min(60, Math.max(1, n(a.nutzungsdauer)) * 12);
     const rest = j ? pos(zeitraum - ((start - j) * 12 - (m - 1))) : 0;
-    return { name: a.name, vorsteuer: rund(vorsteuer), rest, betrag: vorsteuer > 1000 && j < start ? rund((vorsteuer * Math.min(rest, zeitraum)) / zeitraum) : 0 };
+    return { name: a.name, vorsteuer: rund(vorsteuer), rest,
+      betrag: vorsteuer > 1000 && j < start ? rund((vorsteuer * Math.min(rest, zeitraum)) / zeitraum) : 0,
+      erstesJahr: vorsteuer > 1000 && j < start ? rund((vorsteuer * Math.min(rest, 12)) / zeitraum) : 0 };
   }).filter((x) => x.betrag > 0);
   const kaufVorsteuer = ustAnteil(f.wKaeufe);
   const ustPrivat = ustAnteil(f.wPrivatkunden), vorsteuerLaufend = ustAnteil(f.wKosten);
   return {
-    start, umsatz: rund(umsatz), umsatzMitVine: rund(umsatz + vine), vine,
+    start, zuKlein, umsatz: rund(umsatz), umsatzMitVine: rund(umsatz + vine), vine,
     pflicht: umsatz > 25000 ? 'ja' : umsatz + vine > 25000 ? 'offen' : 'nein',
     berichtigung, berichtigungSumme: rund(berichtigung.reduce((s, x) => s + x.betrag, 0)),
+    berichtigungJahr: rund(berichtigung.reduce((s, x) => s + x.erstesJahr, 0)),
     kaufVorsteuer: rund(kaufVorsteuer), kaufVorteil: rund(kaufVorsteuer * (1 - grenzsteuer)),
-    offeneAuftraege: rund(ustAnteil(f.wOffen)), ustPrivat: rund(ustPrivat), vorsteuerLaufend: rund(vorsteuerLaufend),
-    saldo: rund(vorsteuerLaufend - ustPrivat), vineRisiko: rund(ustAnteil(vine)),
+    offeneAuftraege: rund(ustAnteil(f.wOffen) * (1 - grenzsteuer)), ustPrivat: rund(ustPrivat), vorsteuerLaufend: rund(vorsteuerLaufend),
+    saldo: rund((vorsteuerLaufend - ustPrivat) * (zuKlein ? -1 : 1)), vineRisiko: rund(ustAnteil(vine)),
   };
 }

@@ -177,7 +177,7 @@ export function tipps(fall, heute = new Date()) {
       if (n(b.vineBetrieblich) + n(b.vineVerkauft) > n(b.vineWert)) tipp(`vine-summe-${i}`, 'pruefen', 'betrieb', 'Vine: Summen passen nicht', 'Betrieblich genutzte und verkaufte Produkte sind zusammen mehr wert als alle erhaltenen.');
     }
     if (!n(b.iab) && n(fall.wKaeufe) && e.gewinn > 0 && i === betriebe.reduce((m, _, k) => (ergebnisVon(k).gewinn > ergebnisVon(m).gewinn ? k : m), 0)) {
-      const netto = n(fall.wKaeufe) / (fall.wPlan ? 1.19 : 1), v = wert((f) => { f.betriebe[i].iab = Math.min(netto / 2, e.gewinn); });
+      const netto = n(fall.wKaeufe) / ((fall.ustStatus === 'regel') !== !!fall.wPlan ? 1.19 : 1), v = wert((f) => { f.betriebe[i].iab = Math.min(netto / 2, e.gewinn); });
       if (v >= 1) tipp('iab', 'geld', 'betrieb', `${name}: Kauf im neuen Jahr, Steuerersparnis schon jetzt`, `Für geplante Anschaffungen darfst du die Hälfte schon ${fall.jahr} abziehen (Investitionsabzugsbetrag). Bei deinen ${euro(n(fall.wKaeufe))} sind das ${euro(v)}. Bedingung: beweglich, mindestens 90 % betrieblich genutzt und innerhalb von drei Jahren gekauft. Kaufst du nicht, zahlst du die Steuer mit Zinsen nach.`, v);
     }
     if (n(b.iab) && e.vine === null && n(b.iab) > n(fall.wKaeufe) / 2 && n(fall.wKaeufe)) tipp(`iab-hoch-${i}`, 'pruefen', 'betrieb', `${name}: Investitionsabzugsbetrag prüfen`, `Erlaubt sind höchstens 50 % der geplanten Kosten. Bei ${euro(n(fall.wKaeufe))} wären das ${euro(n(fall.wKaeufe) / 2)}.`);
@@ -195,9 +195,26 @@ export function tipps(fall, heute = new Date()) {
   if (pv?.frei) tipp('pv-frei', 'egal', 'pv', 'Für die Einkommensteuer brauchst du hier nichts zu tun', `Mit ${kwp} kWp liegt deine Anlage unter der Grenze von ${pv.grenze} kWp. Einspeisung und Eigenverbrauch sind steuerfrei, dafür sind Reparaturen und Abschreibung nicht abziehbar. Hast du mehrere Anlagen, dürfen es zusammen höchstens 100 kWp sein.`);
   else if (pv) tipp('pv-pflicht', 'pruefen', 'pv', 'Deine Anlage ist vermutlich steuerpflichtig', `${kwp} kWp liegen über der Grenze von ${pv.grenze} kWp. Lege unter „Selbstständigkeit“ ein Gewerbe dafür an und trage dort Einspeisevergütung und Eigenverbrauch als Einnahmen ein.`);
 
-  // ---------- Wechsel zur Regelbesteuerung ----------
-  if (fall.wPlan && (betriebe.length || pv)) {
-    const w = wechsel(fall, betriebe, grenzsatz), J = w.start;
+  // ---------- Umsatzsteuer ----------
+  const w = wechsel(fall, betriebe, grenzsatz), J = w.start;
+  if (fall.ustStatus === 'offen' && (betriebe.length || pv)) tipp('ust-status', 'pruefen', 'wechsel', `Kleinunternehmer oder Regelbesteuerung ${fall.jahr}?`,
+    'Davon hängen dein Gewinn und alle Tipps zum Jahreswechsel ab. Schau in das letzte Schreiben deines Finanzamts zur Umsatzsteuer und wähle den Status aus.');
+  else if (fall.wPlan && (betriebe.length || pv) && w.zuKlein) {
+    if (jahrLaeuft) {
+      tipp('w-kauf', 'frist', 'wechsel', w.kaufVorsteuer ? `Was du ${fall.jahr} noch brauchst, jetzt kaufen: ${euro(w.kaufVorteil)}` : `Was du ${fall.jahr} noch brauchst, jetzt kaufen`,
+        `${w.kaufVorsteuer ? `In deinen geplanten Käufen stecken ${euro(w.kaufVorsteuer)} Umsatzsteuer. ` : ''}Ab 1.1.${J} bekommst du keine Vorsteuer mehr. Die Lieferung muss noch ${fall.jahr} ankommen, eine Anzahlung reicht nicht. Der Abzug ist nur sicher, wenn du den Gegenstand auch ${fall.jahr} schon für umsatzsteuerpflichtige Umsätze einsetzt. Kaufst du erkennbar nur für die Zeit danach, kann das Finanzamt ihn ablehnen.`, w.kaufVorteil);
+      tipp('w-auftraege', 'frist', 'wechsel', w.offeneAuftraege ? `Privatkunden erst ab 1.1.${J} beliefern: ${euro(w.offeneAuftraege)}` : `Leistungen an Privatkunden erst ab 1.1.${J}`,
+        `Entscheidend ist, wann du die Leistung erbringst, nicht wann der Kunde zahlt. Was du ${fall.jahr} noch erbringst, kostet Umsatzsteuer, auch bei Zahlung im neuen Jahr. Ab ${J} bleibt der volle Preis bei dir. Bei Geschäftskunden macht es keinen Unterschied.`, w.offeneAuftraege);
+    }
+    if (w.pflicht !== 'nein') tipp('w-grenze', 'pruefen', 'wechsel', 'Umsatzgrenze prüfen', `Kleinunternehmer kannst du ${J} nur sein, wenn dein Umsatz ${fall.jahr} höchstens 25.000 € betrug. Ohne Vine liegst du bei ${euro(w.umsatz)}, mit Vine bei ${euro(w.umsatzMitVine)}.`);
+    if (w.berichtigungSumme) tipp('w-15a', 'pruefen', 'wechsel', `Bis zu ${euro(w.berichtigungSumme)} Vorsteuer zurückzahlen`,
+      `${w.berichtigung.map((x) => `${x.name}: ${euro(x.betrag)}, noch ${x.rest} Monate`).join('; ')}. Das betrifft Käufe mit mehr als 1.000 € erstatteter Umsatzsteuer, verteilt über den Rest von fünf Jahren. Für ${J} wären es ${euro(w.berichtigungJahr)}. Trotz Kleinunternehmerstatus musst du das dem Finanzamt melden.`);
+    if (pv && String(fall.pvUst) !== '0' && (!fall.pvDatum || !n(fall.pvPreis))) tipp('w-pv-daten', 'pruefen', 'pv', 'Musst du Vorsteuer für die Photovoltaik zurückzahlen?', `Das hängt an Inbetriebnahme und Kaufpreis. Liegt die Inbetriebnahme beim Wechsel weniger als fünf Jahre zurück, fordert das Finanzamt einen Teil der erstatteten Umsatzsteuer zurück. Bei Anlagen, die ins Dach integriert sind, können es zehn Jahre sein. Trage beides hier ein.`);
+    if (w.vine) tipp('w-vine', 'pruefen', 'wechsel', `Vine und Umsatzsteuer ${fall.jahr}`,
+      `In der Regelbesteuerung ist deine Rezension ein Tausch gegen Ware. Teils gilt der Umsatz als in Luxemburg ausgeführt, teils als hier steuerpflichtig. Dann ginge es für ${fall.jahr} um rund ${euro(w.vineRisiko)}, dazu kommt möglicherweise Umsatzsteuer auf privat behaltene Produkte. Bleib bei der bisherigen Behandlung oder kläre sie vor der Umsatzsteuererklärung. Ab ${J} erledigt sich die Frage für dich weitgehend.`);
+    if (pv) tipp('w-pv', 'plan', 'wechsel', 'Netzbetreiber informieren', `Ab 1.1.${J} muss die Einspeisevergütung ohne Umsatzsteuer abgerechnet werden. Weist der Netzbetreiber sie weiter aus und du widersprichst nicht, schuldest du sie dem Finanzamt. Für den Strom aus ${fall.jahr} gilt noch die Umsatzsteuer, auch wenn die Abrechnung erst ${J} kommt.`);
+    tipp('w-formal', 'plan', 'wechsel', 'Deine letzten Pflichten bei der Umsatzsteuer', `Gib die letzte Voranmeldung für ${fall.jahr} im Januar ab, mit Dauerfristverlängerung im Februar. Die Umsatzsteuererklärung ${fall.jahr} ist zusammen mit der Einkommensteuer bis ${datum(p.fristPflicht)} fällig. Rechnungen für Leistungen ab 1.1.${J} schreibst du ohne Umsatzsteuer und mit dem Hinweis auf die Steuerbefreiung für Kleinunternehmer.`);
+  } else if (fall.wPlan && (betriebe.length || pv)) {
     if (jahrLaeuft) {
       tipp('w-kauf', 'frist', 'wechsel', w.kaufVorsteuer ? `Kaufe erst ab 1.1.${J}: ${euro(w.kaufVorteil)} Vorteil` : `Größere Käufe erst ab 1.1.${J}`,
         `${w.kaufVorsteuer ? `In deinen geplanten Käufen stecken ${euro(w.kaufVorsteuer)} Umsatzsteuer. ` : ''}Die Umsatzsteuer bekommst du nur zurück, wenn du erst nach dem Wechsel beliefert wirst. Leiste vorher auch keine Anzahlung: Für sie gibt es ebenfalls keine Vorsteuer.`, w.kaufVorteil);
@@ -212,10 +229,7 @@ export function tipps(fall, heute = new Date()) {
       `Als Regelbesteuerer ist deine Rezension ein Tausch gegen Ware. Fachleute sind uneins: Teils gilt der Umsatz als in Luxemburg ausgeführt (keine deutsche Umsatzsteuer, aber USt-IdNr. und Meldung), teils als hier steuerpflichtig. Dann ginge es bei gleichem Warenwert um rund ${euro(w.vineRisiko)} im Jahr, dazu kommt möglicherweise Umsatzsteuer auf privat behaltene Produkte. Frag dein Finanzamt schriftlich.`);
     if (pv) tipp('w-pv', 'plan', 'wechsel', 'Netzbetreiber informieren', `Ab 1.1.${J} gehört auf die Einspeisevergütung 19 % Umsatzsteuer. Teile deinem Netzbetreiber den Wechsel mit, dann zahlt er sie zusätzlich und du führst sie ab. ${String(fall.pvUst) === '0' ? 'Auf deinen Eigenverbrauch fällt bei einer Anlage mit 0 % normalerweise keine Umsatzsteuer an.' : 'Holst du dir Vorsteuer aus dem Kauf zurück, wird dafür dein Eigenverbrauch umsatzsteuerpflichtig.'}`);
     tipp('w-formal', 'plan', 'wechsel', 'Was sich im Alltag ändert', `Rechnungen ab Leistungsdatum 1.1.${J} mit 19 % oder 7 %, der Kleinunternehmer-Hinweis entfällt. Beantrage beim Finanzamt die Ist-Versteuerung, dann zahlst du Umsatzsteuer erst nach Zahlungseingang. Frag auch, ob du monatlich oder vierteljährlich voranmelden musst. Die Regelbesteuerung gilt für alle Tätigkeiten zusammen, auch für die Photovoltaik.`);
-  } else if (!fall.wPlan && betriebe.length) {
-    const u = wechsel(fall, betriebe, 0);
-    if (u.pflicht === 'ja') tipp('ku-grenze', 'pruefen', 'wechsel', 'Kleinunternehmergrenze überschritten', `Dein Umsatz von ${euro(u.umsatz)} liegt über 25.000 €. Ab 1.1.${u.start} gilt für dich die Regelbesteuerung. Aktiviere hier den Wechsel, dann rechnen wir ihn durch.`);
-  }
+  } else if (fall.ustStatus === 'ku' && betriebe.length && w.pflicht === 'ja') tipp('ku-grenze', 'pruefen', 'wechsel', 'Kleinunternehmergrenze überschritten', `Dein Umsatz von ${euro(w.umsatz)} liegt über 25.000 €. Ab 1.1.${J} gilt für dich die Regelbesteuerung. Aktiviere hier den Wechsel, dann rechnen wir ihn durch.`);
 
   // ---------- Familie ----------
   const kinder = fall.kinder.filter((k) => kindMonate(k, fall.jahr) > 0);
