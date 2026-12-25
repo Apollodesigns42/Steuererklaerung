@@ -217,10 +217,10 @@ function ustJahr() {
 const ANGABE = { k: 'angabe', label: 'Der Betrag ist', typ: 'wahl', hilfe: 'Wähle „brutto“ auch, wenn auf der Rechnung gar keine Mehrwertsteuer steht.',
   optionen: [['', 'Bitte wählen'], ['netto', 'netto, 19 % dazurechnen'], ['brutto', 'brutto, so übernehmen']] };
 /** Felder für Arbeitskosten mit laufend angezeigtem Bruttobetrag. */
-function arbeitsFelder(w, hilfe) {
+function arbeitsFelder(w, hilfe, label = 'Arbeits- und Fahrtkosten') {
   const text = () => (w.betrag > 0 && w.angabe ? `Eingetragen werden ${euro(arbeitBrutto(w.betrag, w.angabe), 2)}.` : '');
   const summe = el('p', { className: 'leise', role: 'status' }, text()), neu = () => { summe.textContent = text(); };
-  return el('div', { oninput: neu, onchange: neu }, feld(w, { k: 'betrag', label: 'Arbeits- und Fahrtkosten', typ: 'euro', hilfe }, neu), feld(w, ANGABE, neu), summe);
+  return el('div', { oninput: neu, onchange: neu }, feld(w, { k: 'betrag', label, typ: 'euro', hilfe: `${hilfe} Mehrere Posten zählst du mit Plus zusammen, z. B. 120 + 45,50.` }, neu), feld(w, ANGABE, neu), summe);
 }
 const belegFehler = (w, f) => (!w.datum ? 'Trage ein, wann du bezahlt hast.' : !w.datum.startsWith(f.jahr) ? `Der Beleg wurde nicht ${f.jahr} bezahlt. Es zählt das Jahr der Zahlung. Wähle oben das passende Steuerjahr oder ändere das Datum.`
   : !(w.betrag > 0) ? 'Trage einen Betrag ein.' : nurArbeitskosten(w.ziel) && !w.angabe ? 'Wähle aus, ob der Betrag netto oder brutto ist.' : '');
@@ -451,7 +451,8 @@ function belegPruefen() {
   return el('section', { className: 'gruppe', id: 'beleg' }, kopf, el('p', {}, 'Prüfe die erkannten Angaben mit deinem Beleg. Die Erkennung kann danebenliegen.'),
     feld(w, { k: 'ziel', label: 'Eintragen bei', typ: 'wahl', optionen: liste }, zeichne),
     feld(w, { k: 'absender', label: 'Absender', typ: 'text' }, zeichne), feld(w, { k: 'datum', label: 'Bezahlt am', typ: 'datum', hilfe: 'Vorgeschlagen ist das Rechnungsdatum. Entscheidend ist, wann du bezahlt hast.' }, zeichne),
-    nurArbeit ? arbeitsFelder(w, b.arbeit ? 'Auf der Rechnung ausgewiesener Arbeitsanteil. Material zählt nicht.' : 'Auf der Rechnung war kein Arbeitsanteil erkennbar. Trage ihn ohne Material ein.')
+    !w.ziel ? arbeitsFelder(w, 'Wähle zuerst oben aus, wofür die Rechnung ist. Bei Handwerkern zählen nur Arbeits- und Fahrtkosten.', 'Betrag')
+      : nurArbeit ? arbeitsFelder(w, b.arbeit ? 'Auf der Rechnung ausgewiesener Arbeitsanteil. Material zählt nicht.' : 'Auf der Rechnung war kein Arbeitsanteil erkennbar. Trage ihn ohne Material ein.')
       : feld(w, { k: 'betrag', label: 'Betrag, brutto', typ: 'euro', hilfe: w.ziel.startsWith('person') ? 'Nur der berufliche Anteil. Einzelstücke über 800 € netto werden meist über mehrere Jahre verteilt.' : '' }, zeichne),
     betrieb ? feld(w, { k: 'ust', label: 'Darin enthaltene Umsatzsteuer', typ: 'euro', hilfe: 'Wird als Vorsteuer eingetragen, der Rest als Ausgabe. Für die Voranmeldung trägst du sie selbst beim Quartal ein.' }, zeichne) : null,
     el('div', { className: 'reihe' }, knopf(`In ${f.jahr} übernehmen`, () => {

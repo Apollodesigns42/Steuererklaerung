@@ -5,6 +5,7 @@ import { mkdtemp, mkdir, writeFile, symlink, readFile, rm } from 'node:fs/promis
 import os from 'node:os';
 import path from 'node:path';
 import { liesXlsx } from '../src/kern/xlsx.js';
+import { zahl } from '../src/ui/format.js';
 import * as B from '../src/kern/belege.js';
 import { neuerFall, neuesKind, neuerBetrieb } from '../src/kern/felder.js';
 import { liste, lies, ablegen } from '../ordner.js';
@@ -109,4 +110,11 @@ test('Rechnung mit Werbespruch, Absenderzeile und Steuer neben dem Nettobetrag',
   const r = B.liesRechnung(['BLITZBLANK Rechnung', 'Glasreinigung, Max Muster, Musterweg 45, 12345 Musterdorf', 'Musterdorf, 08.09.2026', '1 1,00 Reinigung 180,00 180,00', 'zzgl. 19% USt. auf Gesamt Netto: 180,00 34,20', 'Gesamtbetrag 214,20 €', 'Bitte bis zum 22.09.2026'], '2026');
   assert.deepEqual([r.absender, r.datum, r.betrag, r.ust], ['Glasreinigung, Max Muster', '2026-09-08', 214.2, 34.2]);
   assert.equal(B.liesRechnung(['Laden', 'Netto zzgl. MwSt 100,00', 'Gesamtbetrag 119,00 €'], '2026').ust, 0);
+});
+test('Beträge mit Plus zusammenzählen', () => {
+  assert.deepEqual(['120 + 45,50', '1.200,10+0,2', '120 +', '12', '120 + x', '+ 5', '120 + + 3'].map(zahl), [165.5, 1200.3, 120, 12, null, null, null]);
+});
+test('Klimatechnik: Vorschlag Handwerker und Absender vor dem Trennzeichen', () => {
+  const r = B.liesRechnung(['Klimex__Musterstraße 12__12345 Musterstadt', 'Montage Klimaanlage 300,00', 'Gesamtbetrag 357,00 €'], '2026');
+  assert.deepEqual([r.absender, r.rubrik], ['Klimex', 'handwerker']);
 });

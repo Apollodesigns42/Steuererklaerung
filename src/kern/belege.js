@@ -82,7 +82,8 @@ const RUBRIK = [
   [/zahnarzt|apotheke|physiotherap|optiker|brille|rezeptgeb/i, 'krankheit'],
   [/haftpflicht|unfallversicherung|berufsunf[äa]higkeit|risikoleben|krankenzusatz/i, 'versicherungen'],
   [/seminar|fortbildung|weiterbildung|lehrgang/i, 'fortbildung'],
-  [/notebook|laptop|monitor|tastatur|drucker|schreibtisch|b[üu]rostuhl|fachbuch/i, 'arbeitsmittel'],
+  [/klima(anlage|technik|ger[äa]t|\b)|k[äa]ltetechnik|w[äa]rmepumpe|monteur|montage|wartung/i, 'handwerker'],
+  [/notebook|laptop|monitor\b|tastatur|drucker|schreibtisch|b[üu]rostuhl|fachbuch/i, 'arbeitsmittel'],
 ];
 export function liesRechnung(zeilen, jahr) {
   const t = zeilen.join('\n'), letzter = (z) => { const m = z.match(GELD); return m ? betragDe(m.at(-1)) : null; };
@@ -94,7 +95,7 @@ export function liesRechnung(zeilen, jahr) {
   // „zzgl. 19 % USt auf 180,00   34,20“: nur glauben, wenn der Betrag rechnerisch passt.
   if (!ust) ust = zeilen.filter((z) => /mwst|m\.w\.st|\bust\b|umsatzsteuer|mehrwertsteuer/i.test(z)).map(letzter).find((u) => u && [0.19, 0.07].some((s) => Math.abs((betrag - u) * s - u) < 0.03)) || 0;
   // Absenderzeile über der Anschrift: „Firma, Straße 1, 12345 Ort“
-  const kopf = zeilen.slice(0, 15).map((z) => /^(.{3,60}?)\s*[,·•|]\s*[^,·•|]*\d+\s?[a-z]?\s*[,·•|]\s*\d{5}\s/i.exec(z)?.[1]).find(Boolean);
+  const kopf = zeilen.slice(0, 15).map((z) => /^(.{3,60}?)\s*(?:[,·•|]|__+)\s*[^,·•|_]*\d+\s?[a-z]?\s*(?:[,·•|]|__+)\s*\d{5}\s/i.exec(z)?.[1]).find(Boolean);
   const lohnwort = /arbeitskosten|lohnkosten|lohnanteil|arbeitslohn|35 ?a|handwerkerleistung|haushaltsnah/i;
   const arbeit = suche([lohnwort, /material/i]);
   const lohnzeile = zeilen.find((z) => lohnwort.test(z) && !/material/i.test(z) && letzter(z) === arbeit) || '';
@@ -103,7 +104,7 @@ export function liesRechnung(zeilen, jahr) {
   const alle = [...t.matchAll(/\b(\d{1,2})\.(\d{1,2})\.(20\d\d)\b/g)].filter((m) => +m[2] <= 12 && +m[1] <= 31).map((m) => `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`);
   const zeile = zeilen.find((z) => /rechnungsdatum|belegdatum|^datum|\bdatum:/i.test(z) && /\d\.\d{1,2}\.20\d\d/.test(z)), m = zeile && /(\d{1,2})\.(\d{1,2})\.(20\d\d)/.exec(zeile);
   const tag = m ? `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}` : alle.find((d) => d.startsWith(jahr)) || alle[0] || '';
-  return { absender: (kopf || zeilen.find((z) => /[a-zäöü]{3}/i.test(z)) || '').slice(0, 60), datum: tag, betrag: rund(betrag), ust: ust < betrag ? rund(ust) : 0, arbeit: arbeit <= betrag ? rund(arbeit) : 0, angabe, rubrik: RUBRIK.find(([r]) => r.test(t))?.[1] || '' };
+  return { absender: (kopf || zeilen.find((z) => /[a-zäöü]{3}/i.test(z))?.split('__')[0] || '').slice(0, 60), datum: tag, betrag: rund(betrag), ust: ust < betrag ? rund(ust) : 0, arbeit: arbeit <= betrag ? rund(arbeit) : 0, angabe, rubrik: RUBRIK.find(([r]) => r.test(t))?.[1] || '' };
 }
 
 const ART = { handwerker: 'fall', dienstleistungen: 'fall', spenden: 'fall', krankheit: 'fall' };
